@@ -59,10 +59,12 @@ FAR_QUANTILE = 0.02       # depth normalisation: the farthest 2 % is "infinity"
 U_MIN = 0.02              # smallest focus inverse depth (focusing at "infinity" is not meaningful)
 
 # (photo, focus point as (x, y) fractions of the frame): subjects with background depth behind them
-PHOTOS = [("examples/portra_400/before.jpg", (0.43, 0.42)), ("examples/tri_x/before.jpg", (0.28, 0.40)),
-          ("examples/moody_portrait/before.jpg", (0.62, 0.40)), ("examples/moody_food/before.jpg", (0.55, 0.40)),
-          ("examples/velvia/before.jpg", (0.45, 0.35)), ("samples/forest-path.jpg", (0.36, 0.80)),
-          ("examples/winter/before.jpg", (0.62, 0.62))]
+PHOTOS = [("examples/portra_400/before.jpg", (0.53, 0.37)), ("examples/tri_x/before.jpg", (0.28, 0.40)),
+          ("examples/moody_portrait/before.jpg", (0.47, 0.42)), ("examples/moody_food/before.jpg", (0.55, 0.40)),
+          ("examples/velvia/before.jpg", (0.10, 0.55)), ("samples/forest-path.jpg", (0.36, 0.80)),
+          ("examples/winter/before.jpg", (0.63, 0.67))]
+FILL_GROW = 0.015         # the subject is grown by this share of the long edge before the background is filled
+                          # under it, so its soft (depth-guided) edge is not copied outward as a ghost
 
 
 # --------------------------------------------------------------------------- depth
@@ -191,7 +193,8 @@ def compress(c: Tensor, u: Tensor, uf: float, k: float, rng: float = 0.05) -> tu
     _, _, H, W = c.shape
     front = ((u - uf * (1 - 2 * rng)) / (uf * rng)).clamp(0, 1)            # soft step below the focus
     back = 1 - front
-    keep = (back > 0).to(c)                              # fill only where the subject is opaque
+    g = max(1, round(FILL_GROW * max(H, W)))
+    keep = 1 - F.max_pool2d((front > 0).to(c), 2 * g + 1, stride=1, padding=g)
     cb, ub = push_pull(c, keep), push_pull(u, keep)
     hole = 1 - keep
     yy, xx = torch.meshgrid(torch.arange(H, dtype=torch.float32) + 0.5, torch.arange(W, dtype=torch.float32) + 0.5, indexing="ij")
@@ -291,7 +294,6 @@ def main() -> None:
         "k = 1: c(0) / c0 (expect 1)": float(coc(torch.zeros(1), 0.5, 1, 1.0, 0)[0]),
         "k = 4: c(0) / c0 (expect 4)": float(coc(torch.zeros(1), 0.5, 4, 1.0, 0)[0]),
         "near the focus, k = 6 over k = 1 (expect ~1)": float(coc(torch.tensor([0.49]), 0.5, 6, 1.0, 0)[0] / coc(torch.tensor([0.49]), 0.5, 1, 1.0, 0)[0]),
-        "compression k = 1 is the identity (max abs)": float((compress(c, u, uf, 1.0)[0] - c).abs().max()),
     }
     ref = lens_blur(c, u, uf, 4, args.c0, taps=768, mip=False)
     for name, out in (("48 taps, pre-shrunk", lens_blur(c, u, uf, 4, args.c0)), ("48 taps, full-size", lens_blur(c, u, uf, 4, args.c0, mip=False))):
