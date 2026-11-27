@@ -2182,3 +2182,29 @@ expected to match Lightroom or Capture One on these.
 4. What download size is acceptable on a first visit, beyond the current
    27 MB?
 5. After Phase 21, which of Phases 22 to 25 comes first?
+
+### A7 — Telephoto lens blur
+
+*Adopted 2026-11-27 on the owner's request: "i particularly want the depth of field effect of a high
+zoom lens from far away". Approved in three steps; step 2 starts after the owner reviews step 1.
+Precedence: A7 > A6 > … .*
+
+The look of a lens $k$ times longer used from $k$ times farther away (subject framed the same) has
+two parts. The blur becomes $c(u) = c_0\,k\,|u_f-u|/(u_f+(k-1)u)$ in inverse depth $u$: unchanged
+near the focus, up to $k c_0$ far behind it. The background is enlarged by $kx/(x+k-1)$,
+$x = u_f/u$ ("compression"), which a single photo can only fake by inventing the background hidden
+behind the subject. Derivation and results: `tests/reports/a7_telephoto_proto.md`.
+
+## Phase 27: Telephoto lens blur
+44. [completed] Python prototype of the telephoto blur and a 1.3× compression test on seven
+    photos, with figures for the owner's review (`tools/telephoto_proto.py`).
+    - [completed] Physical blur model with the pull-back factor $k$; cap 12 % of the long edge.
+    - [completed] Depth refined with a guided filter; neighbourhood-maximum gather radius;
+      samples from pre-shrunk copies.
+    - [completed] Two-layer compression with a push-pull fill; invented share measured.
+    - [pending] Owner's review and decision on compression.
+45. [pending] Browser port and reference: the blur in `photostyle/pipeline.py` and
+    `studio/web/src/lib/pipeline.js`; agreement and invariant tests; tiled export margins; old
+    `lens_amount` edits converted.
+46. [pending] Interface (Focus, Aperture, Telephoto), a telephoto portrait look, documentation and
+    report.

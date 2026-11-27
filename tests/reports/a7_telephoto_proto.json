@@ -1,0 +1,57 @@
+{
+ "photos": [
+  {
+   "photo": "examples/portra_400/before.jpg",
+   "focus_u": 0.83,
+   "invented_share": 0.157,
+   "seconds_per_render": 3.5
+  },
+  {
+   "photo": "examples/tri_x/before.jpg",
+   "focus_u": 0.877,
+   "invented_share": 0.098,
+   "seconds_per_render": 3.2
+  },
+  {
+   "photo": "examples/moody_portrait/before.jpg",
+   "focus_u": 0.227,
+   "invented_share": 0.099,
+   "seconds_per_render": 3.4
+  },
+  {
+   "photo": "examples/moody_food/before.jpg",
+   "focus_u": 0.527,
+   "invented_share": 0.133,
+   "seconds_per_render": 3.1
+  },
+  {
+   "photo": "examples/velvia/before.jpg",
+   "focus_u": 0.402,
+   "invented_share": 0.027,
+   "seconds_per_render": 3.4
+  },
+  {
+   "photo": "samples/forest-path.jpg",
+   "focus_u": 0.534,
+   "invented_share": 0.016,
+   "seconds_per_render": 8.0
+  },
+  {
+   "photo": "examples/winter/before.jpg",
+   "focus_u": 0.355,
+   "invented_share": 0.042,
+   "seconds_per_render": 3.2
+  }
+ ],
+ "checks": {
+  "c0 = 0 is the identity (max abs)": 0.0,
+  "flat depth at the focus is the identity (max abs)": 0.0,
+  "k = 1: c(0) / c0 (expect 1)": 1.0,
+  "k = 4: c(0) / c0 (expect 4)": 4.0,
+  "near the focus, k = 6 over k = 1 (expect ~1)": 1.01694917678833,
+  "48 taps, pre-shrunk vs 768 taps: mean dE00": 1.1179327847717018,
+  "48 taps, full-size vs 768 taps: mean dE00": 0.9408965334359357
+ },
+ "c0": 0.02,
+ "runtime_s": 165.3
+}
