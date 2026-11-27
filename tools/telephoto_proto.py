@@ -63,6 +63,7 @@ PHOTOS = [("examples/portra_400/before.jpg", (0.53, 0.37)), ("examples/tri_x/bef
           ("examples/moody_portrait/before.jpg", (0.47, 0.42)), ("examples/moody_food/before.jpg", (0.55, 0.40)),
           ("examples/velvia/before.jpg", (0.10, 0.55)), ("samples/forest-path.jpg", (0.36, 0.80)),
           ("examples/winter/before.jpg", (0.63, 0.67))]
+SUBJECT_U = 0.6          # compression: depths nearer than this share of the focus inverse depth are the subject
 FILL_GROW = 0.015         # the subject is grown by this share of the long edge before the background is filled
                           # under it, so its soft (depth-guided) edge is not copied outward as a ghost
 
@@ -187,11 +188,13 @@ def magnification(u: Tensor, uf: float, k: float) -> Tensor:
 
 
 @torch.no_grad()
-def compress(c: Tensor, u: Tensor, uf: float, k: float, rng: float = 0.05) -> tuple[Tensor, Tensor, Tensor]:
+def compress(c: Tensor, u: Tensor, uf: float, k: float) -> tuple[Tensor, Tensor, Tensor]:
     """Background enlarged as by a k-times pull-back; subject and nearer unchanged. Returns colour,
     inverse depth and the filled-in share of each pixel (1 = invented behind the subject)."""
     _, _, H, W = c.shape
-    front = ((u - uf * (1 - 2 * rng)) / (uf * rng)).clamp(0, 1)            # soft step below the focus
+    # the subject layer: everything nearer than SUBJECT_U * u_f (soft over 0.1 u_f below that); its own
+    # magnification would be at most k x / (x + k - 1) at x = 1 / SUBJECT_U (1.10 at k = 1.3), so it stays put
+    front = ((u - uf * (SUBJECT_U - 0.1)) / (0.1 * uf)).clamp(0, 1)
     back = 1 - front
     g = max(1, round(FILL_GROW * max(H, W)))
     keep = 1 - F.max_pool2d((front > 0).to(c), 2 * g + 1, stride=1, padding=g)
