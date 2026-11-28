@@ -63,7 +63,7 @@ def cases() -> list[tuple[str, dict]]:
     """Each control alone at a strong setting, then random combinations of everything."""
     out: list[tuple[str, dict]] = [("identity", {})]
     for s in P.SLIDERS:
-        if s["group"] in ("detail", "effects"):
+        if s["group"] in ("detail", "effects", "lens"):    # spatial: tested below, as combinations
             continue
         if s["name"] in ("vig_midpoint", "vig_feather", "vig_roundness", "grade_blending", "grade_balance") \
                 or s["name"].endswith("_hue") and s["name"].startswith("grade_"):
@@ -89,12 +89,21 @@ def cases() -> list[tuple[str, dict]]:
                  ("nr_luma", 100), ("nr_colour", 100), ("halation", 100), ("grain", 80)]:
         out.append((f"spatial {k} {v:+d}", {k: v}))
     out += mask_cases()
-    out.append(("spatial lens blur", {"lens_amount": 80, "lens_focus": 0.85, "lens_range": 10, "_depth": True}))
+    # lens (A7) on the synthetic depth ramp (left far, right near): the as-shot blur, telephoto, a tilted
+    # focus plane (the ramp's own plane, reversed), the band without depth, compression with telephoto,
+    # and the blur under a crop (the lens works in the source frame, the geometry after it)
+    lens = {"lens_amount": 80, "lens_focus": 0.85, "lens_range": 10, "_depth": True}
+    out.append(("spatial lens blur", lens))
+    out.append(("spatial lens telephoto", {**lens, "lens_tele": 60}))
+    out.append(("spatial lens tilt", {**lens, "lens_focus": 0.5, "lens_tilt": -100, "lens_x": 0.5, "lens_y": 0.5}))
+    out.append(("spatial lens band", {"lens_amount": 80, "lens_mode": 1, "lens_width": 10, "lens_angle": 30, "lens_y": 0.45}))
+    out.append(("spatial lens compression", {**lens, "lens_amount": 50, "lens_tele": 40, "lens_compress": 100}))
+    out.append(("spatial lens + crop", {**lens, "lens_tele": 40, "crop": {"x": 0.1, "y": 0.05, "w": 0.8, "h": 0.9, "angle": 3.0}}))
     rng = np.random.default_rng(SEED + 1)
     for i in range(12):
         p: dict = {}
         for s in P.SLIDERS:
-            if s["group"] in ("detail", "effects"):
+            if s["group"] in ("detail", "effects", "lens"):
                 continue
             if s["name"] == "bw":
                 p["bw"] = float(rng.random() < 0.15)

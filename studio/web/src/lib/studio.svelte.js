@@ -64,7 +64,7 @@ export function initGL(canvas) {
   view.main = makeGL(canvas);
   view.thumbCanvas = document.createElement("canvas");
   view.thumb = makeGL(view.thumbCanvas);
-  /** @type {any} */ (window).__studio = { S, effective, exportParams, setSlider, setStyle, setAuto, exportCurrent, addLearnedMask, get main() { return view.main; } };   // automated tests
+  /** @type {any} */ (window).__studio = { S, effective, exportParams, setSlider, setStyle, setAuto, exportCurrent, addLearnedMask, estimateDepth, focusAt, lensPreset, commit, render, get main() { return view.main; } };   // automated tests
 }
 
 export async function boot() {
@@ -559,9 +559,29 @@ export async function estimateDepth() {
     render();
   } catch (e) { S.depth = { ...S.depth, loading: false, error: String(e) }; }
 }
-/** Focus on the depth at output uv (u, v). */
+/** Focus at source uv (su, sv): the point anchors the tilted focus plane and the band; with a depth
+ * map, the focus depth is the depth there. */
 export function focusAt(su, sv) {
-  const d = view.depth; if (!d) return;
-  const x = Math.min(d.width - 1, Math.max(0, Math.floor(su * d.width))), y = Math.min(d.height - 1, Math.max(0, Math.floor(sv * d.height)));
-  setSlider("lens_focus", Math.round(d.data[y * d.width + x] * 100) / 100); commit();
+  setSlider("lens_x", Math.round(su * 1000) / 1000); setSlider("lens_y", Math.round(sv * 1000) / 1000);
+  const d = view.depth;
+  if (d) {
+    const x = Math.min(d.width - 1, Math.max(0, Math.floor(su * d.width))), y = Math.min(d.height - 1, Math.max(0, Math.floor(sv * d.height)));
+    setSlider("lens_focus", Math.round(d.data[y * d.width + x] * 100) / 100);
+  }
+  commit();
+}
+/** Lens sliders. */
+export const LENS_KEYS = ["lens_amount", "lens_focus", "lens_range", "lens_tele", "lens_compress", "lens_tilt", "lens_mode",
+                          "lens_angle", "lens_width", "lens_x", "lens_y"];
+/** Lens presets: slider values over the current focus. Telephoto portrait: a 4x longer lens
+ * (Telephoto 60 -> k = 4) at a wide aperture; Miniature: the focus plane tilted against the scene
+ * (Tilt -100) with a narrow in-focus range; Miniature band: the depth-free band at the focus point. */
+const LENS_PRESETS = {
+  telephoto: { lens_mode: 0, lens_amount: 60, lens_tele: 60, lens_range: 15, lens_tilt: 0, lens_compress: 0 },
+  miniature: { lens_mode: 0, lens_amount: 70, lens_tele: 0, lens_range: 5, lens_tilt: -100, lens_compress: 0 },
+  band: { lens_mode: 1, lens_amount: 60, lens_width: 15, lens_angle: 0 },
+};
+export function lensPreset(name) {
+  for (const [k, v] of Object.entries(LENS_PRESETS[name])) setSlider(k, v);
+  commit();
 }

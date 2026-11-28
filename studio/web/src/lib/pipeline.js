@@ -168,6 +168,28 @@ const VS = `#version 300 es
 in vec2 pos; out vec2 uv;
 void main() { uv = vec2(pos.x * 0.5 + 0.5, 0.5 - pos.y * 0.5); gl_Position = vec4(pos, 0.0, 1.0); }`;
 
+// ------------------------------------------------------------------ lens blur (pipeline.py 2a, A7)
+const fl = (x) => (Number.isInteger(x) ? x.toFixed(1) : String(x));    // a GLSL float literal
+const LS = SPEC.lens;
+/** Blur radius (pixels) at inverse depth u and source uv q (pipeline.coc); compression's subject
+ * layer and magnification. lensA: (c0, cap, u_f, range), lensB: (k, T gx, T gy, band),
+ * lensC: (x0, y0, nx, ny), lensD: (band half-width, W, H, long edge), lensE: (tile, top level,
+ * sqrt(pi / taps), compression k). */
+const LENS_GLSL = `
+uniform vec4 lensA; uniform vec4 lensB; uniform vec4 lensC; uniform vec4 lensD; uniform vec4 lensE;
+float lensCoc(float u, vec2 q) {
+  if (lensB.w > 0.5) {
+    float d = abs(lensC.z * (q.x - lensC.x) * lensD.y + lensC.w * (q.y - lensC.y) * lensD.z) / lensD.w;
+    return min(lensA.x * ${fl(LS.band_gain)} * max(d - lensD.x, 0.0), lensA.y);
+  }
+  float uf = max(lensA.z + lensB.y * (q.x - lensC.x) + lensB.z * (q.y - lensC.y), ${fl(LS.u_min)});
+  float du = max(abs(u - uf) - lensA.w * uf, 0.0);
+  return min(lensA.x * lensB.x * du / (uf + (lensB.x - 1.0) * u), lensA.y);
+}
+float lensFront(float u) { return clamp((u - lensA.z * (${fl(LS.subject_u)} - 0.1)) / (0.1 * lensA.z), 0.0, 1.0); }
+float lensMag(float u) { float x = lensA.z / max(u, 1e-4); return lensE.w * x / (x + lensE.w - 1.0); }
+`;
+
 const FS = `#version 300 es
 precision highp float;
 const float TONE_REC = ${SPEC.tone.recovery};
@@ -185,7 +207,9 @@ uniform vec4 kc; uniform vec4 kc2; uniform vec4 kc3;
 uniform int nMasks; uniform vec4 mkA[4]; uniform vec4 mkB[4]; uniform vec4 mkC[4]; uniform vec4 mkR[4]; uniform vec4 mkWB[4];
 uniform vec4 mkT0[4]; uniform vec4 mkT1[4]; uniform vec4 mkS[4]; uniform vec4 mkH; uniform float hiG; uniform int toneLocal; uniform vec2 srcSize; uniform int showMask;
 uniform sampler2D br0; uniform sampler2D br1; uniform sampler2D br2; uniform sampler2D br3;
-uniform int lensOn; uniform int showDepth; uniform sampler2D depthTex; uniform vec4 lens;   // lens: (rmax px, focus, range, span)
+uniform int lensOn; uniform int showDepth; uniform sampler2D depthTex;
+uniform sampler2D lensTex; uniform sampler2D lensRt; uniform vec2 lensWin;   // lens source (mipmapped), gather radius per tile, window size
+${LENS_GLSL}
 uniform int stage; uniform int spatialOn; uniform sampler2D tPx; uniform sampler2D tMid; uniform sampler2D tBig;
 uniform vec4 det; uniform vec4 det2; uniform vec4 haze; uniform vec3 halTint; uniform vec4 grain; uniform float outH;
 // tiled rendering (export): tileUV places this canvas in the full output (uv offset, uv size), tileOff in output
@@ -273,20 +297,40 @@ vec3 inputAt(vec2 q) {                              // source colour entering th
   }
   return srgbToW * dec3(clamp(x, 0.0, 1.0)) * wb * expo;
 }
-float cocAt(float d) { return lens.x * clamp((abs(d - lens.y) - lens.z) / lens.w, 0.0, 1.0); }
+/** Depth of field at source uv s (pipeline.lens_blur): LENS taps on a golden-angle spiral scaled to the
+ * tile's gather radius R, colour from the pyramid level matching the tap spacing, occlusion by depth. */
+vec3 lensGather(vec2 s) {
+  vec2 w = winUV(s);
+  vec4 c0 = textureLod(lensTex, vec2(w.x, 1.0 - w.y), 0.0);
+  float cp = lensCoc(c0.a, s);
+  ivec2 ts = textureSize(lensRt, 0), t = min(ivec2(floor(w * lensWin)) / int(lensE.x), ts - 1);
+  float R = max(texelFetch(lensRt, ivec2(t.x, ts.y - 1 - t.y), 0).r, 0.5);
+  float sp = R * lensE.z, lod = clamp(log2(max(sp, 1.0)), 0.0, lensE.y);
+  vec3 acc = c0.rgb; float wsum = 1.0;
+  for (int k = 0; k < ${LS.taps.length}; k++) {
+    float r = sqrt((float(k) + 0.5) / ${LS.taps.length}.0), a = float(k) * 2.39996322972865;
+    vec2 o = vec2(r * cos(a), r * sin(a)) * R, q = s + o / lensD.yz, wq = winUV(q), tq = vec2(wq.x, 1.0 - wq.y);
+    float us = textureLod(lensTex, tq, 0.0).a, rs = lensCoc(us, q), dist = r * R;
+    float reach = (lensB.w > 0.5 || us < c0.a) ? min(rs, cp) : rs;
+    if (reach < 0.5) continue;
+    float wt = clamp((reach - dist) / max(min(sp, reach), 1.0) + 0.5, 0.0, 1.0);
+    if (wt > 0.0) { acc += wt * textureLod(lensTex, tq, lod).rgb; wsum += wt; }
+  }
+  return acc / wsum;
+}
 float rnd(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 
 void main() {
   vec2 guv = tileUV.xy + uv * tileUV.zw;            // output uv in the full frame
   vec2 suv = srcWin.xy + uv * srcWin.zw;            // stage 1 renders the source window itself
-  if (stage != 1) {                                 // crop, straighten, scale, perspective, lens (pipeline.geometry_map)
+  if (stage == 0) {                                 // crop, straighten, scale, perspective, lens (pipeline.geometry_map)
     vec3 q = geo * vec3(guv, 1.0); q.xy /= 1.0 + geoP.x * q.x + geoP.y * q.y;
     q.xy *= 1.0 - geoP.z * dot(q.xy, q.xy) / geoP.w;
     suv = 0.5 + q.xy * geoN;
   }
   bool inside = all(greaterThanEqual(suv, vec2(0.0))) && all(lessThanEqual(suv, vec2(1.0)));
   vec3 x = inside ? texture(img, winUV(suv)).rgb : vec3(0.0);
-  if (mode == 1 || (mode == 0 && guv.x < split)) {
+  if (stage != 2 && (mode == 1 || (mode == 0 && guv.x < split))) {
     vec3 b = inside ? texture(orig, winUV(suv)).rgb : vec3(0.0);
     if (linIn == 1) b = enc3(clamp(wToSrgb * b, 0.0, 1.0));
     o = vec4(b, 1.0); return;
@@ -303,18 +347,8 @@ void main() {
   }
   vec3 c = (linIn == 1 && lookOn == 0) ? lin0 : srgbToW * dec3(clamp(x, 0.0, 1.0));
   c *= wb * expo;
-  if (lensOn == 1 && inside) {                      // depth of field (pipeline.lens_blur): occlusion-aware disc gather
-    float dp = texture(depthTex, suv).r, cp = cocAt(dp), wsum = 1.0;
-    vec3 acc = c;
-    for (int k = 0; k < ${SPEC.lens.taps.length}; k++) {
-      float r = sqrt((float(k) + 0.5) / ${SPEC.lens.taps.length}.0), a = float(k) * 2.39996322972865;
-      vec2 o = vec2(r * cos(a), r * sin(a)) * lens.x, q = suv + o / srcSize;
-      float ds = texture(depthTex, q).r, rs = cocAt(ds), dist = length(o);
-      float reach = ds < dp ? min(rs, cp) : rs, w = clamp(reach - dist + 0.5, 0.0, 1.0);
-      if (w > 0.0) { acc += w * inputAt(clamp(q, 0.0, 1.0)); wsum += w; }
-    }
-    c = acc / wsum;
-  }
+  if (stage == 2) { o = vec4(c, texture(depthTex, suv).r); return; }   // the lens source: linear colour, inverse depth
+  if (lensOn == 1 && inside) c = lensGather(suv);   // depth of field, from the lens source (built by lensPrep)
   float mk[4] = float[4](0.0, 0.0, 0.0, 0.0);
   if (nMasks > 0) {
     float Lm = enc(dot(luma, c)); vec3 lb = toLab(c); float hm = atan(lb.z, lb.y), Cm = length(lb.yz);
@@ -428,7 +462,7 @@ void main() {
     outc = enc3(clamp(kg * lin + (Yn - kg * Yg), 0.0, 1.0));
   }
   if (showMask >= 0) outc = mix(outc, vec3(1.0, 0.2, 0.25), 0.55 * mk[showMask]);
-  if (showDepth == 1) { float dd = texture(depthTex, suv).r; outc = vec3(dd); if (lensOn == 1 && cocAt(dd) < 0.5) outc = mix(outc, vec3(0.3, 1.0, 0.4), 0.45); }
+  if (showDepth == 1) { float dd = texture(depthTex, suv).r; outc = vec3(dd); if (lensOn == 1 && lensCoc(dd, suv) < 0.5) outc = mix(outc, vec3(0.3, 1.0, 0.4), 0.45); }
   outc += dither * (rnd(gl_FragCoord.xy) - rnd(gl_FragCoord.yx + 17.0)) / 255.0;
   o = vec4(outc, 1.0);
 }`;
@@ -451,6 +485,60 @@ void main() {
   vec4 acc = w[0] * texture(src, q);
   for (int i = 1; i < 25; i++) { if (i >= n) break; vec2 d = dir * float(i); acc += w[i] * (texture(src, q + d) + texture(src, q - d)); }
   o = acc;
+}`;
+
+/** Lens passes (pipeline.py 2a). Textures are stored image-top-up, as every render target here; the
+ * 2x reductions group image rows (0, 1), (2, 3), ... from the top, as the reference does. Modes:
+ * 0 blur radius, 1 2x max, 2 neighbour max (radius g), 3 subject layer, 4 1-D max (radius g, along
+ * dir), 5 premultiply by the background weight, 6 2x mean, 7 unpremultiply, 8 push-pull up step,
+ * 9 inverse warp, 10 composite, 11 pyramid level (bilinear). ``sel``: 0 colour (rgb, w), 1 depth (u, w). */
+const LFS = `#version 300 es
+precision highp float;
+uniform sampler2D A; uniform sampler2D Bt; uniform int mode; uniform int sel; uniform int g; uniform ivec2 dir;
+uniform ivec2 dst; uniform vec4 srcWin;
+${LENS_GLSL}
+in vec2 uv; out vec4 o;
+ivec2 px() { return ivec2(gl_FragCoord.xy); }
+vec2 gUV(ivec2 t, ivec2 n) { return srcWin.xy + vec2((float(t.x) + 0.5) / float(n.x), (float(n.y - 1 - t.y) + 0.5) / float(n.y)) * srcWin.zw; }
+vec4 at(sampler2D T, ivec2 t) { return texelFetch(T, clamp(t, ivec2(0), textureSize(T, 0) - 1), 0); }
+// the source texel of image row 2 rd + dy, column 2 i + dx (clamped), for a 2x reduction
+ivec2 half2(ivec2 d, int dx, int dy) {
+  ivec2 n = textureSize(A, 0); int rd = dst.y - 1 - d.y;
+  return ivec2(min(2 * d.x + dx, n.x - 1), n.y - 1 - min(2 * rd + dy, n.y - 1));
+}
+void main() {
+  ivec2 p = px();
+  if (mode == 0) { o = vec4(lensCoc(at(A, p).a, gUV(p, textureSize(A, 0))), 0.0, 0.0, 1.0); return; }
+  if (mode == 1) { float m = 0.0; for (int k = 0; k < 4; k++) m = max(m, at(A, half2(p, k % 2, k / 2)).r); o = vec4(m, 0.0, 0.0, 1.0); return; }
+  if (mode == 2) {
+    ivec2 n = textureSize(A, 0); float m = 0.0;
+    for (int y = -g; y <= g; y++) for (int x = -g; x <= g; x++) { ivec2 q = p + ivec2(x, y); if (all(greaterThanEqual(q, ivec2(0))) && all(lessThan(q, n))) m = max(m, texelFetch(A, q, 0).r); }
+    o = vec4(m, 0.0, 0.0, 1.0); return;
+  }
+  if (mode == 3) { o = vec4(lensFront(at(A, p).a) > 0.0 ? 1.0 : 0.0, 0.0, 0.0, 1.0); return; }
+  if (mode == 4) {
+    ivec2 n = textureSize(A, 0); float m = 0.0;
+    for (int k = -g; k <= g; k++) { ivec2 q = p + k * dir; if (all(greaterThanEqual(q, ivec2(0))) && all(lessThan(q, n))) m = max(m, texelFetch(A, q, 0).r); }
+    o = vec4(m, 0.0, 0.0, 1.0); return;
+  }
+  if (mode == 5) { vec4 x = at(A, p); float w = 1.0 - at(Bt, p).r; o = sel == 0 ? vec4(x.rgb * w, w) : vec4(x.a * w, w, 0.0, 1.0); return; }
+  if (mode == 6) { vec4 m = vec4(0.0); for (int k = 0; k < 4; k++) m += at(A, half2(p, k % 2, k / 2)); o = 0.25 * m; return; }
+  if (mode == 7) { vec4 x = at(A, p); o = sel == 0 ? vec4(x.rgb / max(x.a, 1e-6), 1.0) : vec4(x.r / max(x.g, 1e-6), 0.0, 0.0, 1.0); return; }
+  if (mode == 8) {
+    vec4 x = at(A, p), up = texture(Bt, (vec2(p) + 0.5) / vec2(dst));
+    o = sel == 0 ? vec4(x.rgb + (1.0 - x.a) * up.rgb, 1.0) : vec4(x.r + (1.0 - x.g) * up.r, 0.0, 0.0, 1.0); return;
+  }
+  if (mode == 9) {                                  // background enlarged about the centre: p = c + (q - c) / M(u(p))
+    vec2 q = uv, tq = vec2(q.x, 1.0 - q.y); float M = lensMag(texture(Bt, tq).r);
+    for (int k = 0; k < ${LS.warp_iters}; k++) { vec2 s = 0.5 + (q - 0.5) / M; M = lensMag(texture(Bt, vec2(s.x, 1.0 - s.y)).r); }
+    vec2 s = 0.5 + (q - 0.5) / M, ts = vec2(s.x, 1.0 - s.y);
+    o = vec4(texture(A, ts).rgb, texture(Bt, ts).r); return;
+  }
+  if (mode == 10) {                                 // subject layer over the enlarged background (global uv)
+    vec4 x = at(A, p); vec2 q = gUV(p, textureSize(A, 0)); vec4 b = texture(Bt, vec2(q.x, 1.0 - q.y)); float f = lensFront(x.a);
+    o = vec4(f * x.rgb + (1.0 - f) * b.rgb, f * x.a + (1.0 - f) * b.a); return;
+  }
+  o = texture(A, (vec2(p) + 0.5) / vec2(dst));       // 11: the next pyramid level (A limited to the level above)
 }`;
 
 function target(gl, w, h, fmt) {
@@ -578,12 +666,7 @@ function setMasks(R, masks, brushes, showMask) {
   gl.uniform4fv(u("mkH"), new Float32Array(H)); gl.uniform1f(u("hiG"), get(R.lastP, "highlights") / 100);
   gl.uniform1i(u("toneLocal"), masks.some((m) => TONE_KEYS.some((k) => m.sliders?.[k])) ? 1 : 0);
   gl.uniform2f(u("srcSize"), R.src[0], R.src[1]); gl.uniform1i(u("showMask"), showMask < n ? showMask : -1);
-  if (!blankTex) blankTex = new WeakMap();
-  let blank = blankTex.get(gl);
-  if (!blank) {
-    blank = gl.createTexture(); gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, blank);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255])); blankTex.set(gl, blank);
-  }
+  const blankT = blank(gl);
   R.brushTex ??= [null, null, null, null]; R.brushVer ??= [-1, -1, -1, -1];
   for (let j = 0; j < 4; j++) {
     const b = masks[j]?.type === "brush" ? brushes[j] : null;
@@ -597,12 +680,185 @@ function setMasks(R, masks, brushes, showMask) {
         for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
         R.brushVer[j] = b.version;
       }
-    } else gl.bindTexture(gl.TEXTURE_2D, blank);
+    } else gl.bindTexture(gl.TEXTURE_2D, blankT);
     gl.uniform1i(u(`br${j}`), 8 + j);
   }
 }
 
 const SPATIAL_KEYS = ["texture", "clarity", "dehaze", "sharpen", "nr_luma", "nr_colour", "halation"];
+
+// ------------------------------------------------------------------ lens preparation (A7)
+/** Plane fit of the depth map (pipeline.depth_plane): gradient of u = a + gx (x - 1/2) + gy (y - 1/2)
+ * over the pixels nearer than fit_min, by the normal equations. */
+function depthPlane(d) {
+  const S = new Float64Array(9), b = new Float64Array(3);
+  for (let y = 0; y < d.height; y++) for (let x = 0; x < d.width; x++) {
+    const u = d.data[y * d.width + x];
+    if (!(u > LS.fit_min)) continue;
+    const r = [1, (x + 0.5) / d.width - 0.5, (y + 0.5) / d.height - 0.5];
+    for (let i = 0; i < 3; i++) { b[i] += r[i] * u; for (let j = 0; j < 3; j++) S[3 * i + j] += r[i] * r[j]; }
+  }
+  if (S[0] < 3) return [0, 0];
+  const det3 = (m) => m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]);
+  const D = det3(S);
+  if (Math.abs(D) < 1e-12) return [0, 0];
+  const col = (k) => { const m = Array.from(S); for (let i = 0; i < 3; i++) m[3 * i + k] = b[i]; return det3(m) / D; };   // Cramer's rule
+  return [col(1), col(2)];
+}
+
+/** The lens settings (pipeline.lens_settings) for a W x H source. */
+export function lensSettings(p, W, H, depth) {
+  const edge = Math.max(W, H), T = get(p, "lens_tilt") / 100, th = (get(p, "lens_angle") * Math.PI) / 180;
+  let g = [0, 0];
+  if (depth && T !== 0) { if (depth.__fit === undefined) depth.__fit = depthPlane(depth); g = depth.__fit; }
+  return { c0: LS.r * (get(p, "lens_amount") / 100) * edge, cap: LS.cap * edge, uf: Math.max(LS.u_min, get(p, "lens_focus")),
+           rng: (get(p, "lens_range") / 100) * LS.range, k: 1 + (LS.tele_k * get(p, "lens_tele")) / 100,
+           gx: T * g[0], gy: T * g[1], x0: get(p, "lens_x"), y0: get(p, "lens_y"), band: get(p, "lens_mode") > 0.5,
+           nx: Math.sin(th), ny: Math.cos(th), hw: (get(p, "lens_width") / 100) * LS.band_width,
+           kc: 1 + (LS.comp_max * get(p, "lens_compress")) / 100, W, H, edge };
+}
+/** Pyramid levels the gather reads (pipeline.lens_levels) and the tile size and reach (lens_tile). */
+const lensLevels = (L, W, H) => Math.max(1, Math.min(Math.floor(Math.log2(Math.max(1, L.cap * Math.sqrt(Math.PI / LS.taps.length)))) + 2, Math.floor(Math.log2(Math.max(1, Math.min(W, H)))) + 1));
+const lensTile = (L) => { const s = 2 ** Math.floor(Math.log2(Math.max(1, L.cap / 8))); return [s, Math.ceil(L.cap / s)]; };
+
+function lensUniforms(gl, u, L) {
+  const [s] = lensTile(L);
+  gl.uniform4f(u("lensA"), L.c0, L.cap, L.uf, L.rng); gl.uniform4f(u("lensB"), L.k, L.gx, L.gy, L.band ? 1 : 0);
+  gl.uniform4f(u("lensC"), L.x0, L.y0, L.nx, L.ny); gl.uniform4f(u("lensD"), L.hw, L.W, L.H, L.edge);
+  gl.uniform4f(u("lensE"), s, lensLevels(L, ...(L.tex ?? [L.W, L.H])) - 1, Math.sqrt(Math.PI / LS.taps.length), L.kc);
+}
+
+function lensProgram(R) {
+  if (R.lp) return R.lp;
+  const { gl } = R, sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
+  const pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, LFS)); gl.linkProgram(pr);
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+  const loc = gl.getAttribLocation(pr, "pos"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const c = {};
+  R.lp = { prog: pr, u: (n) => (n in c ? c[n] : (c[n] = gl.getUniformLocation(pr, n))) };
+  return R.lp;
+}
+
+/** Run one lens pass into ``dst`` ({fb, w, h} or a texture level), reading A (unit 6) and Bt (unit 7). */
+function lensPass(R, mode, dst, A, Bt = null, extra = {}) {
+  const { gl } = R, P = R.lp;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fb); gl.viewport(0, 0, dst.w, dst.h);
+  gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, A); gl.uniform1i(P.u("A"), 6);
+  gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, Bt ?? A); gl.uniform1i(P.u("Bt"), 7);
+  gl.uniform1i(P.u("mode"), mode); gl.uniform2i(P.u("dst"), dst.w, dst.h);
+  gl.uniform1i(P.u("sel"), extra.sel ?? 0); gl.uniform1i(P.u("g"), extra.g ?? 0); gl.uniform2i(P.u("dir"), ...(extra.dir ?? [1, 0]));
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+function lensFormat(gl) {
+  const half = gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float");
+  return half ? { internal: gl.RGBA16F, type: gl.HALF_FLOAT } : { internal: gl.RGBA8, type: gl.UNSIGNED_BYTE };
+}
+
+/** The background layer of compression (pipeline.lens_background), from a lens source ``src``
+ * ({t, w, h}: linear colour, inverse depth in alpha) of the whole image: the subject grown, the rest
+ * filled under it (push-pull), then enlarged about the centre. Returns a target {t, fb, w, h}. */
+function lensBackground(R, src, L) {
+  const { gl } = R, fmt = lensFormat(gl), P = lensProgram(R), W = src.w, H = src.h;
+  const tmp = [], T = (w, h) => { const t = target(gl, w, h, fmt); tmp.push(t); return t; };
+  gl.useProgram(P.prog); lensUniforms(gl, P.u, L); gl.uniform4f(P.u("srcWin"), 0, 0, 1, 1);
+  const g = Math.max(1, Math.round(LS.fill_grow * Math.max(W, H)));
+  const f = T(W, H), m1 = T(W, H), m2 = T(W, H);
+  lensPass(R, 3, f, src.t);
+  lensPass(R, 4, m1, f.t, null, { g, dir: [1, 0] }); lensPass(R, 4, m2, m1.t, null, { g, dir: [0, 1] });   // grown subject (1 - keep)
+  const fill = (sel) => {
+    const xs = [T(W, H)]; lensPass(R, 5, xs[0], src.t, m2.t, { sel });
+    while (Math.min(xs[xs.length - 1].w, xs[xs.length - 1].h) > 2) {
+      const a = xs[xs.length - 1], b = T(Math.ceil(a.w / 2), Math.ceil(a.h / 2)); lensPass(R, 6, b, a.t); xs.push(b);
+    }
+    let top = xs[xs.length - 1], cur = T(top.w, top.h); lensPass(R, 7, cur, top.t, null, { sel });
+    for (let l = xs.length - 2; l >= 0; l--) { const nx = T(xs[l].w, xs[l].h); lensPass(R, 8, nx, xs[l].t, cur.t, { sel }); cur = nx; }
+    return cur;
+  };
+  const cb = fill(0), ub = fill(1);
+  const out = target(gl, W, H, fmt);
+  lensPass(R, 9, out, cb.t, ub.t);
+  tmp.forEach((t) => { gl.deleteTexture(t.t); gl.deleteFramebuffer(t.fb); });
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(R.prog);
+  return out;
+}
+
+/**
+ * Build the lens source of the uploaded window (R.texSize, R.win) for the main pass: the main
+ * program at stage 2 (linear colour after white balance and exposure, inverse depth in alpha), the
+ * compressed background composited (from R.bg when tiled export fixed it for the whole photo), the
+ * pyramid levels, and the gather radius per tile (blur radius, 2x max reductions, neighbour max).
+ * Uniforms of the main program must be set (draw()).
+ */
+function lensPrep(R, L) {
+  const { gl } = R, [W, H] = R.texSize ?? R.src, fmt = lensFormat(gl), nl = lensLevels(L, W, H), [s, n] = lensTile(L);
+  const key = `${W}x${H}x${nl}x${fmt.internal}`;
+  if (!R.lens || R.lens.key !== key) {
+    if (R.lens) { gl.deleteTexture(R.lens.tex); gl.deleteFramebuffer(R.lens.fb); R.lens.tmp && (gl.deleteTexture(R.lens.tmp.t), gl.deleteFramebuffer(R.lens.tmp.fb)); }
+    const tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texStorage2D(gl.TEXTURE_2D, nl, fmt.internal, W, H);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    R.lens = { key, tex, fb: gl.createFramebuffer(), tmp: null };
+  }
+  const lv = (l) => {                                 // a texture level as a render target
+    gl.bindFramebuffer(gl.FRAMEBUFFER, R.lens.fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, R.lens.tex, l);
+    return { fb: R.lens.fb, w: Math.max(1, W >> l), h: Math.max(1, H >> l) };
+  };
+  const comp = !L.band && L.kc > 1;
+  // 1. stage 2 of the main program (the lens texture unbound from its own sampler while written)
+  gl.useProgram(R.prog);
+  gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D, blank(gl)); gl.activeTexture(gl.TEXTURE14); gl.bindTexture(gl.TEXTURE_2D, blank(gl));
+  if (comp && !R.lens.tmp) R.lens.tmp = target(gl, W, H, fmt);
+  const s0 = comp ? R.lens.tmp : lv(0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, s0.fb); gl.viewport(0, 0, W, H);
+  gl.uniform1i(R.u("stage"), 2); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.uniform1i(R.u("stage"), 0);
+  const P = lensProgram(R);
+  // 2. compression: the background layer (whole image; fixed in advance by tiled export), composited
+  if (comp) {
+    const own = !R.bgFixed;
+    const bg = own ? lensBackground(R, { ...R.lens.tmp, w: W, h: H }, L) : R.bg;
+    gl.useProgram(P.prog); lensUniforms(gl, P.u, L); gl.uniform4f(P.u("srcWin"), ...(R.win ?? [0, 0, 1, 1]));
+    lensPass(R, 10, lv(0), R.lens.tmp.t, bg.t);
+    if (own) { gl.deleteTexture(bg.t); gl.deleteFramebuffer(bg.fb); }
+  }
+  gl.useProgram(P.prog); lensUniforms(gl, P.u, L); gl.uniform4f(P.u("srcWin"), ...(R.win ?? [0, 0, 1, 1]));
+  // 3. pyramid: level l from level l - 1 (bilinear at the new texel centres), sampling limited to l - 1
+  gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, R.lens.tex);
+  for (let l = 1; l < nl; l++) {
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, l - 1); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, l - 1);
+    lensPass(R, 11, lv(l), R.lens.tex);
+    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, R.lens.tex);
+  }
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, 0); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, nl - 1);
+  // 4. gather radius: blur radius per pixel, max over s x s tiles (2x steps), then over (2n + 1)^2 tiles
+  const tmp = [], T = (w, h) => { const t = target(gl, w, h, fmt); tmp.push(t); return t; };
+  let cur = T(W, H);
+  lensPass(R, 0, cur, R.lens.tex);
+  for (let k = 0; k < Math.log2(s); k++) { const nx = T(Math.ceil(cur.w / 2), Math.ceil(cur.h / 2)); lensPass(R, 1, nx, cur.t); cur = nx; }
+  if (R.lensRt && (R.lensRt.w !== cur.w || R.lensRt.h !== cur.h)) { gl.deleteTexture(R.lensRt.t); gl.deleteFramebuffer(R.lensRt.fb); R.lensRt = null; }
+  R.lensRt ??= target(gl, cur.w, cur.h, fmt);
+  lensPass(R, 2, R.lensRt, cur.t, null, { g: n });
+  tmp.forEach((t) => { gl.deleteTexture(t.t); gl.deleteFramebuffer(t.fb); });
+  // 5. bind for the main program
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(R.prog);
+  lensUniforms(gl, R.u, { ...L, tex: [W, H] });
+  gl.uniform2f(R.u("lensWin"), W, H);
+  gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D, R.lens.tex); gl.uniform1i(R.u("lensTex"), 13);
+  gl.activeTexture(gl.TEXTURE14); gl.bindTexture(gl.TEXTURE_2D, R.lensRt.t); gl.uniform1i(R.u("lensRt"), 14);
+}
+
+/** A 1 x 1 black texture (no depth map, unused samplers). */
+function blank(gl) {
+  if (!blankTex) blankTex = new WeakMap();
+  let b = blankTex.get(gl);
+  if (!b) {
+    b = gl.createTexture(); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, b);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255])); blankTex.set(gl, b);
+  }
+  return b;
+}
 
 export function makeGL(canvas) {
   const gl = canvas.getContext("webgl2", { preserveDrawingBuffer: true, premultipliedAlpha: false });
@@ -753,20 +1009,19 @@ export function draw(R, e, opts = {}) {
   const pxs = opts.pxScale ?? 1;
   gl.uniform4f(u("grain"), g100("grain"), (1 + 3 * g100("grain_size")) * pxs, g100("grain_roughness"), D.grain);
   gl.uniform1f(u("outH"), R.canvas.height);
-  const lensOn = get(p, "lens_amount") > 0 && !!e.depth;
+  const lensOn = get(p, "lens_amount") > 0 && (!!e.depth || get(p, "lens_mode") > 0.5);
   gl.uniform1i(u("lensOn"), lensOn ? 1 : 0); gl.uniform1i(u("showDepth"), opts.showDepth ? 1 : 0);
-  if (lensOn) {
-    if (R.depthSrc !== e.depth) {                   // depth map: {data: Float32Array, width, height}, nearest = 1
-      R.depthTex ??= gl.createTexture();
-      gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D, R.depthTex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, e.depth.width, e.depth.height, 0, gl.RED, gl.FLOAT, e.depth.data);
-      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-      R.depthSrc = e.depth;
-    }
-    gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D, R.depthTex); gl.uniform1i(u("depthTex"), 12);
-    gl.uniform4f(u("lens"), SPEC.lens.r * (get(p, "lens_amount") / 100) * Math.max(R.src[0], R.src[1]), get(p, "lens_focus"),
-                 (get(p, "lens_range") / 100) * 0.3, SPEC.lens.span);
-  } else { gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D, R.depthTex ?? null); gl.uniform1i(u("depthTex"), 12); }
+  if (e.depth && R.depthSrc !== e.depth) {          // depth map: {data: Float32Array, width, height}, nearest = 1
+    R.depthTex ??= gl.createTexture();
+    gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D, R.depthTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, e.depth.width, e.depth.height, 0, gl.RED, gl.FLOAT, e.depth.data);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    R.depthSrc = e.depth;
+  }
+  gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D, e.depth ? R.depthTex : blank(gl)); gl.uniform1i(u("depthTex"), 12);
+  R.lensL = lensOn ? lensSettings(p, R.src[0], R.src[1], e.depth) : null;
+  if (lensOn) { lensUniforms(gl, u, R.lensL); if (opts.lensPrep !== false) lensPrep(R, R.lensL); }
+  else { for (const k of [13, 14]) { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, blank(gl)); } gl.uniform1i(u("lensTex"), 13); gl.uniform1i(u("lensRt"), 14); }
   if (on && opts.spatial !== "none") spatial(R, { ...e, pxScale: pxs }, opts.spatial ?? "all");
   if (opts.noDraw) return on;
   gl.bindFramebuffer(gl.FRAMEBUFFER, opts.fb ?? null);
@@ -928,8 +1183,9 @@ function coarseTiled(R, e, source, sc, Ws, Hs, lensR) {
     const win = source.region([X0, Y0, X1 - X0, Y1 - Y0], sc);
     upload(R, R.tex, 0, win);
     R.linear = !!win.linear; R.texSize = [X1 - X0, Y1 - Y0]; R.win = [X0 / Ws, Y0 / Hs, (X1 - X0) / Ws, (Y1 - Y0) / Hs];
-    // prep (stage 1) for this window, with every uniform as draw() set it
+    // prep (stage 1) for this window, with every uniform as draw() set it (and its lens source)
     gl.useProgram(R.prog); gl.uniform4f(R.u("srcWin"), ...R.win);
+    if (R.lensL) { lensPrep(R, R.lensL); gl.useProgram(R.prog); }
     const base = scratch("base", X1 - X0, Y1 - Y0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, base.fb); gl.viewport(0, 0, base.w, base.h);
     gl.uniform1i(R.u("stage"), 1); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.uniform1i(R.u("stage"), 0);
@@ -987,12 +1243,28 @@ export function renderTiled(source, e, { edge = 0, space = "srgb", float = false
   setImage(R, proxy);
   R.src = [Ws, Hs]; R.texSize = [proxy.width, proxy.height];
   c.width = 1; c.height = 1;
-  const spatialOn = draw(R, e, { mode: 2, space, pxScale: pxs, spatial: "none", noDraw: true });   // sets every uniform
-  const lensR = get(p, "lens_amount") > 0 && e.depth ? SPEC.lens.r * (get(p, "lens_amount") / 100) * Math.max(Ws, Hs) : 0;
+  const spatialOn = draw(R, e, { mode: 2, space, pxScale: pxs, spatial: "none", noDraw: true, lensPrep: false });   // sets every uniform
+  // lens: a tap reaches cap px plus its pyramid footprint (the tap spacing, sqrt(pi / taps) cap); the
+  // compressed background is made once from a smooth copy of the whole photo (as the preview's)
+  const lensR = R.lensL ? Math.ceil(R.lensL.cap * (1 + Math.sqrt(Math.PI / LS.taps.length))) + 2 : 0;
+  if (R.lensL && !R.lensL.band && R.lensL.kc > 1) {
+    const sm = source.proxy(Math.min(COARSE_EDGE, Math.max(Ws, Hs)));
+    upload(R, R.tex, 0, sm); R.linear = !!sm.linear; R.texSize = [sm.width, sm.height]; R.win = [0, 0, 1, 1];
+    gl.useProgram(R.prog); gl.uniform4f(R.u("srcWin"), 0, 0, 1, 1); gl.uniform1i(R.u("linIn"), R.linear ? 1 : 0);
+    const L0 = R.lensL, fmt = lensFormat(gl), t0 = target(gl, sm.width, sm.height, fmt);
+    gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D, blank(gl));
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t0.fb); gl.viewport(0, 0, t0.w, t0.h);
+    gl.uniform1i(R.u("stage"), 2); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.uniform1i(R.u("stage"), 0);
+    R.bg = lensBackground(R, t0, L0); R.bgFixed = true;
+    gl.deleteTexture(t0.t); gl.deleteFramebuffer(t0.fb);
+  }
   const coarse = spatialOn ? coarseTiled(R, e, source, sc, Ws, Hs, lensR) : [];
   // reach of one output pixel into the source: 3 sigma of the 1-px means, the lens-blur radius, bilinear taps
   const halo = (spatialOn ? Math.ceil(3 * SPEC.detail.sigma_px * pxs) + 2 : 0) + Math.ceil(lensR) + 2;
   const out = float ? new Uint16Array(3 * w * h) : new Uint8ClampedArray(4 * w * h);
+  // with the lens on, each window carries a margin of up to 15 % of the long edge, so the tiles are
+  // halved to keep a window's textures (the source, the lens pyramid) to a few hundred MB
+  if (R.lensL) tile = Math.min(tile, TILE / 2);
   const nx = Math.ceil(w / tile), ny = Math.ceil(h / tile);
   let fbT = null, fb = null;
   for (let ty = 0; ty < ny; ty++) for (let tx = 0; tx < nx; tx++) {
@@ -1030,6 +1302,7 @@ export function renderTiled(source, e, { edge = 0, space = "srgb", float = false
     onProgress?.((ty * nx + tx + 1) / (nx * ny));
   }
   coarse.forEach((t) => { gl.deleteTexture(t.t); gl.deleteFramebuffer(t.fb); });
+  if (R.bg) { gl.deleteTexture(R.bg.t); gl.deleteFramebuffer(R.bg.fb); R.bg = null; R.bgFixed = false; }
   gl.getExtension("WEBGL_lose_context")?.loseContext();
   return float ? { data: out, width: w, height: h, channels: 3 } : { data: out, width: w, height: h };
 }

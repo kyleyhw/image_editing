@@ -1,5 +1,5 @@
 <script>
-  import { S, commit, resetAll, rememberEdit, personalise, pretty, setStyle, resetGroup, copySettings, pasteSettings, syncAll, savePreset, applyPreset, deletePreset, setAuto } from "../lib/studio.svelte.js";
+  import { S, commit, resetAll, rememberEdit, personalise, pretty, setStyle, resetGroup, copySettings, pasteSettings, syncAll, savePreset, applyPreset, deletePreset, setAuto, LENS_KEYS } from "../lib/studio.svelte.js";
   import HistoryPanel from "../panels/HistoryPanel.svelte";
   import { describe, effectiveFrom } from "../lib/render.js";
   import { SLIDERS } from "../lib/pipeline.js";
@@ -93,7 +93,7 @@
   <Section title="Black & white" open={false} edited={edited(G.bw)} onreset={() => resetGroup(G.bw)}><BWPanel /></Section>
   <Section title="Crop & straighten" open={false} edited={!!S.p.crop} onreset={() => resetGroup(["crop"])}><GeometryPanel /></Section>
   <Section title="Vignette" open={false} edited={edited(G.vig)} onreset={() => resetGroup(G.vig)}><VignettePanel /></Section>
-  <Section title="Lens blur" open={false} edited={!!S.p.lens_amount} onreset={() => resetGroup(["lens_amount", "lens_focus", "lens_range"])}><LensPanel /></Section>
+  <Section title="Lens" open={false} edited={!!S.p.lens_amount} onreset={() => resetGroup(LENS_KEYS)}><LensPanel /></Section>
   <Section title="Effects" open={false} edited={edited(G.fx)} onreset={() => resetGroup(G.fx)}><EffectsPanel /></Section>
   <Section title="Calibration" open={false} edited={edited(G.cal)} onreset={() => resetGroup(G.cal)}><CalibrationPanel /></Section>
   {#if S.caps.scene}<Section title="Scene" open={false}><ScenePanel /></Section>{/if}

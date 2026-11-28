@@ -13,11 +13,14 @@ with the reference to within 1 code value in 129 of 130 test cases
 ```
 display sRGB ──► geometry ──► [look, Phase A5] ──► linear Rec. 2020
    │                                                    │
-   │    1 white balance ─► 2 exposure ─► 3a detail, dehaze, colour NR ─► 3 tone ─► 4 point curves
+   │    1 white balance ─► 2 exposure ─► [2a lens*] ─► 3a detail, dehaze, colour NR ─► 3 tone ─► 4 point curves
    │                         ─► 5 colour (Oklab) ─► 5a halation ─► 6 vignette ─► grain
    │                                                                                       │
    └──────────── output: linear sRGB, luminance-preserving gamut clip, sRGB encode, dither ◄┘
 ```
+
+\* With the lens on, the geometry moves after it: the lens works in the source frame, on the linear
+image after white balance and exposure.
 
 The order follows the convention of raw editors: correct the light (white balance, exposure), then
 shape tone, then colour, then the finishing that depends on position. Each stage is described
@@ -79,6 +82,87 @@ $M_{2020\to XYZ}$. A neutral keeps its luminance, and black stays black. The pre
 
 $c \leftarrow 2^{E} c$, with $E \in [-5, 5]$ stops. +1 doubles linear light exactly
 (`tests/test_pipeline.py::test_exposure_doubles_linear_light`).
+
+## 2a. Lens: depth of field, telephoto, tilt and compression
+
+*Plan amendment A7; derivation and prototype in the
+[A7 report](../tests/reports/a7_telephoto_proto.md).* The lens works on the linear image after white
+balance and exposure, in the source frame (before the geometry, which then resamples the blurred
+image). Its input is a depth map from Depth Anything V2 Small
+[[6]](#ref-dav2), run in the browser: relative inverse depth $u \in [0, 1]$, normalised so that the
+farthest point is $u = 0$ (treated as infinity) and the nearest $u = 1$. Only ratios of $u$ enter
+the formulas below, so the model's unknown scale cancels; treating the far end as infinity is the
+one assumption, and it makes the result plausible rather than optically exact (in a room, the back
+wall becomes infinity).
+
+**Blur of a thin lens, re-shot with a longer lens.** A lens of focal length $f$ and f-number $N$
+(aperture $A = f/N$), focused at distance $s$ with magnification $m = f/(s - f)$, images a point at
+distance $d$ as a disc of diameter $c = A\,m\,|d - s|/d$ (similar triangles behind the lens). Move
+back so that the distance becomes $k s$, with a lens $k$ times longer: the subject keeps its size
+($m$ is unchanged), the aperture grows to $kA$, and a point at $d$ is now at $d + (k-1)s$:
+
+$$
+c' = kA\,m\,\frac{|d - s|}{d + (k-1)s}
+  = c_0\,\frac{k\,|u_f - u|}{u_f + (k-1)\,u},
+\qquad c_0 = A\,m,\ u = 1/d,\ u_f = 1/s .
+$$
+
+$c_0$ is the as-shot blur of a point at infinity, set by **Aperture** ($c_0$ = 2 % of the long edge at
+100, the former maximum). **Telephoto** sets $k = 1 + 5t/100$, up to 6. Near the focus
+($u \to u_f$) the blur is $c_0 |u_f - u|/u_f$ whatever $k$: the depth of field does not change.
+Far behind it ($u \to 0$) it tends to $k c_0$: the background melts, the look of a long lens from
+far away. **Focal range** $r$ keeps a band $|u - u_f| \le r\,u_f$ sharp ($r$ = 0.3 at 100). The
+radius is capped at 12 % of the long edge ($k c_0$ at both sliders' maximum).
+
+**Tilt.** A plane $\mathbf n \cdot \mathbf X = \delta$ in camera space, at image position
+$(x, y)$ (pinhole, $\mathbf X = Z\,(x/f, y/f, 1)$), satisfies
+$1/Z = (n_x x/f + n_y y/f + n_z)/\delta$: **in inverse depth, a plane is linear in image
+position.** A tilted plane of focus is therefore a focus that varies linearly across the frame,
+
+$$
+u_f(x, y) = u_f + T\,\mathbf g \cdot \big((x, y) - (x_0, y_0)\big),
+$$
+
+through the focus point $(x_0, y_0)$, where $\mathbf g$ is the gradient of the least-squares plane
+$u \approx a + \mathbf g \cdot (x - \tfrac12, y - \tfrac12)$ fitted to the depth map (pixels with
+$u > 0.05$, so the sky does not dominate). $\mathbf g$ is the scene's own tilt, usually the
+ground. **Tilt** $T \in [-1, 1]$: $T = 1$ lays the focus plane along the scene, as a view camera
+tilted for depth of field (Scheimpflug [[7]](#ref-merklinger)); $T = -1$ tilts it the other way,
+so the blur grows twice as fast away from the focus point, which is the "miniature" look of a
+reverse-tilted lens. A tall object crossing the sharp band blurs above and below it, as with a real
+tilted lens.
+
+**Band.** The common tilt-shift effect, without depth: the blur grows linearly with the distance
+$\delta$ (in long-edge units) from a straight band of half-width $w$ through the focus point at an
+angle, $c = 8\,c_0\,\max(0, \delta - w)$, so it reaches $c_0$ at 1/8 of the long edge outside the
+band. It ignores what is in the scene.
+
+**Compression.** The same pull-back moves a background point at relative distance $x = u_f/u$ from
+image offset $\mathbf p$ (from the centre) to $\mathbf p\,k x/(x + k - 1)$: magnified up to $k$
+at infinity, unchanged at the focus. A single photo cannot show the background the longer lens
+would see behind the subject, so it is invented: the subject layer (inverse depth above
+$0.6\,u_f$, soft over $0.1\,u_f$; its own magnification would be at most 1.10) stays; the rest,
+after the subject is grown by 1.5 % of the long edge, is filled in under it by push-pull
+interpolation [[8]](#ref-lumigraph) (a premultiplied pyramid averaged down, then each level
+composited over the upsampled coarser one), warped by the inverse of the magnification (six
+fixed-point steps $\mathbf p \leftarrow \mathbf q / M(u(\mathbf p))$), and composited under the
+subject. **Compression** sets $k$ from 1 to 1.3: the A7 report measured an invented band of up to
+16 % of the frame at 1.3, clean on plain backgrounds and visible on detailed ones.
+
+**The gather.** Each pixel averages $n = 48$ samples on a golden-angle spiral [[9]](#ref-vogel)
+over a disc of radius $R$, the largest blur radius within reach (the maximum over tiles of side
+$s \approx$ cap / 8, then over the tiles within the cap, as in real-time renderers
+[[10]](#ref-jimenez)). A sample counts if its own disc reaches the pixel; a sample behind the pixel
+only within the pixel's own disc, so blurred background does not cross sharp foreground, while
+blurred foreground spills over sharp background. The disc's edge is softened over the spacing
+between samples, $R\sqrt{\pi/n}$, but never wider than the disc, and discs under half a pixel are
+points, so a sharp pixel next to a strong blur stays sharp. Each sample's colour is read from a
+pyramid of the image (halved by bilinear filtering) at level $\log_2$ of that spacing, trilinearly:
+large discs are then smooth instead of speckled, at the cost of a mean ΔE00 of 1.1 against 768
+full-resolution samples (A7 report). Averaging is in linear light, so bright points bloom into
+discs. In the browser the pyramid is the mipmap of a half-float texture, filled level by level; the
+reductions group pixel rows from the top of the image, as the reference does, so the two agree to a
+mean ΔE00 of 0.01 or less ([A7 report](../tests/reports/a7_lens.md)).
 
 ## 3. Tone
 
@@ -301,3 +385,13 @@ approximate and unverified (A6.6).
 <span id="ref-he">[6]</span> He, K., Sun, J., & Tang, X. (2011). *Single image haze removal using dark channel prior.* IEEE TPAMI, 33(12), 2341–2353. [Link](https://doi.org/10.1109/TPAMI.2010.168)
 
 <span id="ref-pcg">[7]</span> O'Neill, M. E. (2014). *PCG: A family of simple fast space-efficient statistically good algorithms for random number generation.* Harvey Mudd College, HMC-CS-2014-0905. [Link](https://www.pcg-random.org/paper.html)
+
+<span id="ref-dav2">[6]</span> Yang, L., Kang, B., Huang, Z., Zhao, Z., Xu, X., Feng, J., & Zhao, H. (2024). *Depth Anything V2.* arXiv:2406.09414. [Link](https://arxiv.org/abs/2406.09414)
+
+<span id="ref-merklinger">[7]</span> Merklinger, H. M. (1996). *Focusing the View Camera.* Self-published, Bedford, Nova Scotia.
+
+<span id="ref-lumigraph">[8]</span> Gortler, S. J., Grzeszczuk, R., Szeliski, R., & Cohen, M. F. (1996). *The Lumigraph.* Proceedings of SIGGRAPH 96, 43–54. [Link](https://doi.org/10.1145/237170.237200)
+
+<span id="ref-vogel">[9]</span> Vogel, H. (1979). *A better way to construct the sunflower head.* Mathematical Biosciences, 44(3–4), 179–189. [Link](https://doi.org/10.1016/0025-5564(79)90080-4)
+
+<span id="ref-jimenez">[10]</span> Jimenez, J. (2014). *Next Generation Post Processing in Call of Duty: Advanced Warfare.* SIGGRAPH 2014 course, Advances in Real-Time Rendering in Games.
