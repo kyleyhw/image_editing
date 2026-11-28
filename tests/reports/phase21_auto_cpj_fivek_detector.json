@@ -1,0 +1,74 @@
+{
+ "pairs": "data/cache/pairs_test_c_128_1000.pt",
+ "n": 1000,
+ "flag": "person share >= 0.1: 0.270 of photos",
+ "identity": {
+  "psnr": 20.388030165384418,
+  "de00": 9.950729155385352,
+  "dok": 8.498956645607949
+ },
+ "data/models/auto_cpj.pt": {
+  "psnr": 21.931837879463018,
+  "de00": 8.208104124737922,
+  "dok": 6.783513086676598
+ },
+ "photostyle/models/auto_c.pt": {
+  "psnr": 22.3720370874218,
+  "de00": 7.917780639630919,
+  "dok": 6.405529733181
+ },
+ "data/models_tmp": {
+  "psnr": 22.100936591282206,
+  "de00": 8.132049703896453,
+  "dok": 6.648848891019822
+ },
+ "diff_psnr: data/models/auto_cpj.pt - photostyle/models/auto_c.pt": {
+  "mean": -0.4401992079587813,
+  "ci95": [
+   -0.5868539062268188,
+   -0.2801322667754684
+  ],
+  "share_better": 0.441
+ },
+ "diff_de00: data/models/auto_cpj.pt - photostyle/models/auto_c.pt": {
+  "mean": 0.29032348510700207,
+  "ci95": [
+   0.17710607968594375,
+   0.4058013239969353
+  ],
+  "share_better": 0.458
+ },
+ "diff_psnr: data/models/auto_cpj.pt - data/models_tmp": {
+  "mean": -0.16909871181919095,
+  "ci95": [
+   -0.255019540748043,
+   -0.08132739156043803
+  ],
+  "share_better": 0.466
+ },
+ "diff_de00: data/models/auto_cpj.pt - data/models_tmp": {
+  "mean": 0.07605442084147017,
+  "ci95": [
+   0.012976785803872366,
+   0.1406885810867241
+  ],
+  "share_better": 0.489
+ },
+ "diff_psnr: data/models/auto_cpj.pt - identity": {
+  "mean": 1.543807714078601,
+  "ci95": [
+   1.2762760791084442,
+   1.8194300203544647
+  ],
+  "share_better": 0.687
+ },
+ "diff_de00: data/models/auto_cpj.pt - identity": {
+  "mean": -1.742625030647429,
+  "ci95": [
+   -1.9708122390661773,
+   -1.50293623915736
+  ],
+  "share_better": 0.707
+ },
+ "runtime_s": 44.4
+}

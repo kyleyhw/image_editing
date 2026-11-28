@@ -127,6 +127,37 @@ intervals of the per-photo paired difference (2,000 resamples, seeded).
   likely cause is memory: the scoring ran with the 3.6 GB of training pairs still loaded. The
   chunked `tools/score_auto.py` replaces that step.
 
+#### Conditioned joint model (owner's request, 28 November)
+
+The owner asked for a joint model that keeps each retoucher's style, rather than predicting a
+compromise between them. Same data and settings, with one extra input: a portrait flag, 0 for the
+FiveK pairs and 1 for the PPR10K pairs (`tools/train_auto.py --condition`). In use, the flag has
+to come from the photo. The realistic routing sets it when people cover at least 10 % of the frame,
+as measured by SegFormer-B0 (ADE20K), the model behind the editor's Subject mask
+(`tools/person_share.py`). That flags 27 % of the FiveK test photos and 84 % of the PPR10K test
+portraits. Paired differences against the current model, with 95 % bootstrap intervals:
+
+| Test set | Flag | Conditioned | vs current | vs plain joint |
+|---|---|---|---|---|
+| FiveK (1,000) | true (0) | 22.22 dB / ΔE00 8.05 | −0.16 dB [−0.28, −0.03] | +0.12 dB [0.05, 0.19] |
+| FiveK (1,000) | detector | 21.93 dB / 8.21 | −0.44 dB [−0.59, −0.28] | −0.17 dB [−0.26, −0.08] |
+| PPR10K (2,286) | true (1) | 23.29 dB / 6.85 | +2.37 dB [2.22, 2.53] | +0.00 dB [−0.05, 0.05] |
+| PPR10K (2,286) | detector | 23.15 dB / 6.97 | +2.23 dB [2.08, 2.39] | −0.13 dB [−0.20, −0.07] |
+
+**Interpretation.**
+
+- **True flag.** The flag does what it was meant to: half of the FiveK loss is recovered, and the
+  portraits keep all their gain. The model has learned two styles.
+- **Detector flag.** The FiveK photos with people in them are edited in PPR10K expert A's style.
+  They are scored against FiveK expert C, so the loss on FiveK grows to 0.44 dB, worse than the
+  plain joint model.
+- **What this measures.** Neither expert is "correct" on those photos: the score measures agreement
+  with one particular retoucher. Under realistic routing the plain joint model is the better
+  compromise on these two test sets. The conditioned model wins only where the flag is known, for
+  example if the user says the photo is a portrait.
+- **Decision.** None shipped; the owner decides. The weights are kept locally
+  (`data/models/auto_cpj.pt`).
+
 ### Expert styles <a id="expert-styles"></a>
 
 *Added after the FiveK download of experts A, B, D and E finished (task 22).* One model per
@@ -212,3 +243,6 @@ can be edited like any other. Each is credited to the collection in its card.
 | Expert styles, per expert (two in parallel, loading included) | 1,970–2,100 s; C 322 s with cached pairs |
 | FiveK + PPR10K training (PPR10K pairs and descriptors first time) | about 75 min |
 | Scoring, PPR10K test (2,286) and FiveK test (1,000), three models each | 4 min |
+| Conditioned joint model, training (pairs cached) | 2,023 s |
+| Person share, FiveK test and PPR10K test (SegFormer-B0, CPU) | 428 s and about 15 min |
+| Scoring, both test sets, true and detector flags | about 10 min |
