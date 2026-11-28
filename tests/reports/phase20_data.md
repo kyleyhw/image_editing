@@ -9,7 +9,7 @@ and 15 are not covered here).*
 |---|---|---|---|
 | 9 | Disk, memory and network budget | 29 GB free disk, 15 GB RAM shared with other work, 4 CPUs, 10–125 MB/s download | 512 px lossless proxies; peak FiveK footprint ≈ 9 GB final + ≤ 6.3 GB transient |
 | 10 | MIT-Adobe FiveK, all splits, experts C, A, B, D, E | Expert C and all 5,000 originals complete (train 3,500, test 1,000, validation 500); experts A, B, D, E downloading in the background | **Go**; see the deviation on raw files below |
-| 11 | PPR10K | Official Google Drive files refuse download ("quota exceeded", 2 attempts); no other complete mirror | **Blocked**; retry later; one partial alternative recorded |
+| 11 | PPR10K | Official Google Drive files, read in place in short windows between quota refusals (15–28 November) | **Complete** (360p sources and experts A–C as 270 px proxies, 11,161 each; raw files and masks not fetched) |
 | 12 | Film colour tables | 294 HaldCLUTs (RawTherapee Film Simulation Collection, CC BY-SA 4.0) and a tested loader | **Go** |
 | 13 | Camera looks from raw files with embedded JPEGs | Leica previews q 18–54 or 160 px; Fujifilm previews usable, but one sample per look | **No-go** with raw.pixls.us; **conditional go** with the owner's own Fujifilm files |
 | 16 | darktable as a headless reference editor | `darktable-cli` 4.6.1 installs from apt and exports a DNG in 3.3 s | **Go** for rendering; slider calibration needs generated module parameters |
@@ -228,6 +228,15 @@ IEC61966-2.1 profile (sources 16-bit, retouches 8-bit). After about 1 GB per zip
 1,832 expert-a retouches) Drive returned the quota page again; only ranges of about 100 bytes were
 still served. The tool resumes where it stopped, so later attempts continue the download. The
 official split (first 8,875 files train, last 2,286 test; README) is laid out by `--split`.
+
+### Complete (25–28 November)
+
+Drive's quota lifted for short windows over the following days. Each window let about 600 source
+photos and 1,200 retouches through before the quota page returned, and the tool resumed each time.
+On 28 November all four sets were complete: the 11,161 sources and the retouches of experts A, B
+and C (270 px sRGB proxies, 3.5 GB). `--split` laid out the official split, 8,875 training and
+2,286 test photos. The model trained on it is in the
+[Phase 21 report](phase21_models.md#ppr10k). The raw files and subject masks were not fetched.
 
 ## 4. Film colour tables (task 12)
 

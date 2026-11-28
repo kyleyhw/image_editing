@@ -2068,7 +2068,7 @@ owner to try before it is deployed to the public site.
    one idempotent rebuild command with tracked manifests.
 10. [completed] (from the HuggingFace copy: LibRaw renders, not our raw path; Phase 20 report) FiveK: raw files and the five expert edits, decoded through our
     own raw path, with the standard split.
-11. [in-progress] (360p sources and retouches a–c are read in place as proxies by tools/fetch_ppr10k.py; Drive's per-file quota stops each zip after about 1 GB, so it resumes on later attempts; raw files and masks not fetched) PPR10K: raw files, expert retouches and subject masks.
+11. [completed] (360p sources and retouches a–c, 11,161 each, as 270 px proxies, read in place by tools/fetch_ppr10k.py over short windows between Drive quota refusals, 15–28 November; official split 8,875 / 2,286; raw files and masks not fetched) PPR10K: raw files, expert retouches and subject masks.
 12. [completed] (film tables; tutorial preset files not found, the recipe tables are used) Film colour tables; preset files for the tutorial looks, parsed
     to slider vectors.
 13. [completed] (no-go: Leica previews too poor; Fujifilm needs the owner's RAF files) Camera-look feasibility: raw files with embedded JPEGs for
@@ -2085,7 +2085,7 @@ baseline scores.
 17. [completed] (correction sliders; the colour and curve configurations hit the time limit) Oracle study: the error floor of the slider class against
     expert C, with and without the residual table; choice of the correction
     slider subset.
-18. [completed] (FiveK expert C only; PPR10K blocked) Base correction model on FiveK expert C and PPR10K, with the
+18. [completed] (FiveK expert C shipped; FiveK + PPR10K expert A trained 28 November: +2.37 dB on PPR10K portraits but −0.27 dB on FiveK, so not shipped under the agreed rule; owner to decide) Base correction model on FiveK expert C and PPR10K, with the
     synthetic augmentation; benchmark and rating results.
 19. [completed] Tutorial looks migrated to constant slider vectors; examples
     re-rendered; fidelity to the recipe is exact by construction and is

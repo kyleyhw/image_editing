@@ -97,6 +97,36 @@ white balance is barely attempted.*
 - Published FiveK numbers are not comparable: they use Adobe's renders of the raw files as inputs,
   whereas this copy's originals are LibRaw renders (Phase 20 report).
 
+### FiveK + PPR10K (task 18, 28 November) <a id="ppr10k"></a>
+
+Once PPR10K had downloaded (Phase 20 report), the base model was retrained on FiveK expert C
+(3,499 pairs) together with the PPR10K training split retouched by its expert A (8,875 portrait
+pairs), with the shipped settings (head width 64, dropout 0.3, weight decay 1e-3, 12 epochs,
+$\lambda$ = 0.003). It was scored on both test sets, each against its own expert, with the current
+model (FiveK only) on the same photos (`tools/score_auto.py`). The intervals are 95 % bootstrap
+intervals of the per-photo paired difference (2,000 resamples, seeded).
+
+| Test set | Unedited | Current (FiveK) | FiveK + PPR10K | Difference (new − current) | New better on |
+|---|---|---|---|---|---|
+| FiveK, expert C (1,000) | 20.39 dB / ΔE00 9.95 | 22.37 dB / 7.92 | 22.10 dB / 8.13 | −0.27 dB [−0.42, −0.12]; ΔE00 +0.21 [+0.11, +0.32] | 45 % of photos |
+| PPR10K, expert A (2,286) | 20.63 dB / ΔE00 9.74 | 20.92 dB / 8.70 | **23.29 dB / 6.88** | **+2.37 dB [2.21, 2.52]; ΔE00 −1.82 [−1.93, −1.71]** | 77 % of photos |
+
+**Interpretation.**
+
+- On portraits the current model hardly helps: +0.3 dB over the unedited photo. It learned
+  landscapes and general scenes from FiveK. With PPR10K the gain on portraits is 2.7 dB over the
+  unedited photo, more than on FiveK.
+- On FiveK the combined model is worse by a small amount that the paired interval shows is real:
+  0.27 dB, 0.21 ΔE00. Part of this is expected. The two training sets are retouched by different
+  people (FiveK's expert C, PPR10K's expert A), and the model now predicts a compromise between
+  them.
+- **Decision rule.** The agreed rule was: ship only if FiveK is not worse and PPR10K improves. FiveK
+  is worse, so the shipped model is unchanged. The new weights are kept locally
+  (`data/models_tmp`, not committed) for the owner's decision. Auto-correct stays off by default.
+- The training run itself stopped, without an error, after caching the PPR10K test pairs. The
+  likely cause is memory: the scoring ran with the 3.6 GB of training pairs still loaded. The
+  chunked `tools/score_auto.py` replaces that step.
+
 ### Expert styles <a id="expert-styles"></a>
 
 *Added after the FiveK download of experts A, B, D and E finished (task 22).* One model per
@@ -180,3 +210,5 @@ can be edited like any other. Each is credited to the collection in its card.
 | Oracle, correction configuration | about 25 min |
 | Range probe | about 15 min |
 | Expert styles, per expert (two in parallel, loading included) | 1,970–2,100 s; C 322 s with cached pairs |
+| FiveK + PPR10K training (PPR10K pairs and descriptors first time) | about 75 min |
+| Scoring, PPR10K test (2,286) and FiveK test (1,000), three models each | 4 min |
