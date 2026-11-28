@@ -1,0 +1,81 @@
+{
+ "renders": [
+  {
+   "photo": "examples/portra_400/before.jpg",
+   "setting": "Telephoto portrait",
+   "render_s": 3.12,
+   "focus": 0.78
+  },
+  {
+   "photo": "examples/portra_400/before.jpg",
+   "setting": "+ Compression 100",
+   "render_s": 4.78,
+   "focus": 0.78
+  },
+  {
+   "photo": "examples/portra_400/before.jpg",
+   "setting": "Miniature (tilt)",
+   "render_s": 3.04,
+   "focus": 0.78
+  },
+  {
+   "photo": "examples/portra_400/before.jpg",
+   "setting": "Miniature band",
+   "render_s": 2.92,
+   "focus": 0.78
+  },
+  {
+   "photo": "samples/forest-path.jpg",
+   "setting": "Telephoto portrait",
+   "render_s": 5.72,
+   "focus": 0.42
+  },
+  {
+   "photo": "samples/forest-path.jpg",
+   "setting": "+ Compression 100",
+   "render_s": 8.05,
+   "focus": 0.42
+  },
+  {
+   "photo": "samples/forest-path.jpg",
+   "setting": "Miniature (tilt)",
+   "render_s": 5.89,
+   "focus": 0.42
+  },
+  {
+   "photo": "samples/forest-path.jpg",
+   "setting": "Miniature band",
+   "render_s": 5.4,
+   "focus": 0.42
+  },
+  {
+   "photo": "examples/winter/before.jpg",
+   "setting": "Telephoto portrait",
+   "render_s": 2.92,
+   "focus": 0.25
+  },
+  {
+   "photo": "examples/winter/before.jpg",
+   "setting": "+ Compression 100",
+   "render_s": 4.02,
+   "focus": 0.25
+  },
+  {
+   "photo": "examples/winter/before.jpg",
+   "setting": "Miniature (tilt)",
+   "render_s": 2.81,
+   "focus": 0.25
+  },
+  {
+   "photo": "examples/winter/before.jpg",
+   "setting": "Miniature band",
+   "render_s": 2.76,
+   "focus": 0.25
+  }
+ ],
+ "tiled_same_size": true,
+ "tiled_mean_diff": 0.73,
+ "tiled_p99_diff": 4.0,
+ "page_errors": [],
+ "runtime_s": 219.7
+}
