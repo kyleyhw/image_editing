@@ -62,7 +62,8 @@ one image pipeline ([docs/pipeline.md](docs/pipeline.md)):
   tone, colour in Oklab.
 - **Controls:** Lightroom-style basic, curves, colour mixer, colour grading, black & white and
   calibration panels; local masks; detail (texture, clarity, dehaze, sharpening, noise reduction);
-  lens blur from an estimated depth map; grain, halation, perspective and lens corrections.
+  lens blur from an estimated depth map (aperture, telephoto, tilt-shift, background compression);
+  grain, halation, perspective and lens corrections.
 - **Files:** raw files decoded in the browser, 16-bit and Display P3 export, Lightroom presets.
 - **Workflow:** presets, snapshots, history, copy and paste, work kept between visits, offline
   use.
@@ -184,6 +185,7 @@ is shipped as a documented negative result.
 | [`tests/reports/`](tests/reports/) | One report per phase (learning curve, renderers, regional, conditioning, unpaired, atmosphere, sky, Clean Cool, new-style pipeline; editor phases 19–25 and the FiveK data report). |
 | [`tests/reports/phase19_editor.md`](tests/reports/phase19_editor.md) · [`phase22_25_editor.md`](tests/reports/phase22_25_editor.md) · [`phase20_data.md`](tests/reports/phase20_data.md) · [`phase20_rating.md`](tests/reports/phase20_rating.md) · [`phase21_models.md`](tests/reports/phase21_models.md) · [`phase26_release.md`](tests/reports/phase26_release.md) | The A6 editor: pipeline agreement and invariants; raw, masks, detail, lens blur and workflow; the FiveK and film data; the owner's blind ratings; slider models; release verification. |
 | [`tests/reports/a7_telephoto_proto.md`](tests/reports/a7_telephoto_proto.md) | A7 telephoto lens blur and background compression: Python prototype on seven photos. |
+| [`tests/reports/a7_lens.md`](tests/reports/a7_lens.md) | A7 lens in the editor: telephoto, tilt, band and compression; invariants, agreement with the reference, end to end. |
 | [`CHANGELOG.md`](CHANGELOG.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) | What changed; how to work on the project. |
 | [`legacy/docs/architecture.md`](legacy/docs/architecture.md) | *(legacy)* Mathematics of the feature extractor, every primitive, and the composite loss. Identity-at-init proof. |
 | [`legacy/docs/training_and_inference.md`](legacy/docs/training_and_inference.md) | *(legacy)* Operational guide: data generation, training each architecture, CLI inference, Streamlit UI. |

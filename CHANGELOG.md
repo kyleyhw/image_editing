@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+**Lens (plan amendment A7)** ([docs/pipeline.md](docs/pipeline.md#2a-lens-depth-of-field-telephoto-tilt-and-compression),
+reports `tests/reports/a7_telephoto_proto.md`, `a7_lens.md`)
+- *Telephoto*: the blur of a lens up to 6x longer used from 6x farther away (unchanged near the
+  focus, the far background melts); *Aperture* replaces *Blur amount*; the blur radius can reach
+  12 % of the long edge.
+- *Tilt*: a tilted plane of focus along (or against) the scene's own plane, fitted to the depth map;
+  *Miniature* preset.
+- *Band*: the classic tilt-shift band, without depth.
+- *Compression*: the background enlarged up to 1.3x, as by a long lens from far away (the background
+  next to the subject is invented; best on plain backgrounds).
+- Large blurs are smooth (samples read from an image pyramid at the sample spacing); sharp detail
+  next to a strong blur stays sharp.
+- Edits saved with the old lens blur render differently (no equivalent in the new model).
+
 ## 0.3.0 (2026-11-15)
 
 Plan amendment A6: a professional editor. Every control is a slider of one image pipeline with a

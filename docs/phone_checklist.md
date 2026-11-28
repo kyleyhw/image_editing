@@ -28,6 +28,9 @@ choose RAW 48 MP in the Camera app) for steps 10, 15 and 16.
 | 15 | Open the 48 MP ProRAW photo, set Clarity +30, export as **JPEG** at full size | The export completes (it is rendered in 2048 px tiles); the JPEG is 8064 × 6048 px |
 | 16 | Export the same photo as **TIFF 16-bit** | The file saves (about 290 MB); note the time it took |
 | 17 | With Clarity +30, drag Exposure for a few seconds | Note whether it feels smooth (the target is 30 frames a second on a phone) |
+| 18 | Open **Lens**, tap **Estimate depth**, then **Telephoto portrait**, and drag Telephoto | The background blurs more as Telephoto rises; note whether dragging feels smooth |
+| 19 | Tap **Miniature**, then **Pick focus on the photo** and tap a point on the ground | A band along the ground stays sharp; nearer and farther parts blur |
+| 20 | With Telephoto portrait and Compression 100, export the 48 MP photo as **JPEG** at full size | The export completes (lens exports use 1024 px tiles); note the time, and whether the browser reloads the page (out of memory) |
 
 If a step fails, note:
 

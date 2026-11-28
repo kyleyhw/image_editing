@@ -2195,16 +2195,25 @@ near the focus, up to $k c_0$ far behind it. The background is enlarged by $kx/(
 $x = u_f/u$ ("compression"), which a single photo can only fake by inventing the background hidden
 behind the subject. Derivation and results: `tests/reports/a7_telephoto_proto.md`.
 
-## Phase 27: Telephoto lens blur
+## Phase 27: Telephoto lens blur and tilt-shift
 44. [completed] Python prototype of the telephoto blur and a 1.3× compression test on seven
     photos, with figures for the owner's review (`tools/telephoto_proto.py`).
     - [completed] Physical blur model with the pull-back factor $k$; cap 12 % of the long edge.
     - [completed] Depth refined with a guided filter; neighbourhood-maximum gather radius;
       samples from pre-shrunk copies.
     - [completed] Two-layer compression with a push-pull fill; invented share measured.
-    - [pending] Owner's review and decision on compression.
-45. [pending] Browser port and reference: the blur in `photostyle/pipeline.py` and
-    `studio/web/src/lib/pipeline.js`; agreement and invariant tests; tiled export margins; old
-    `lens_amount` edits converted.
-46. [pending] Interface (Focus, Aperture, Telephoto), a telephoto portrait look, documentation and
-    report.
+    - [completed] Owner's review: "build and add" (compression as a slider up to 1.3x), "also do
+      tilt shift" (both the tilted focus plane and the classic band).
+45. [completed] (tests/reports/a7_lens.md) Browser port and reference: the blur in `photostyle/pipeline.py` and
+    `studio/web/src/lib/pipeline.js`; agreement and invariant tests; tiled export margins.
+    - [completed] Tilted focus plane (Tilt, along the depth map's fitted plane) and the depth-free
+      band (width, angle), at the owner's request.
+    - [completed] Agreement: six lens cases within target (mean dE00 <= 0.01 without crop); 149/153
+      overall, the four misses predating A7.
+    - [completed] Old `lens_amount` edits are not converted: the old controls have no equivalent in
+      the new model (noted in the report).
+46. [completed] Interface (Aperture, Focus, Focal range, Telephoto, Tilt, Compression; Band mode),
+    presets (Telephoto portrait, Miniature) instead of a look (a look cannot run the depth model),
+    documentation (pipeline.md 2a, user guide) and report.
+47. [pending] Real-device check: frame time and tiled-export memory with the lens on the owner's
+    iPhone 14 Pro (added to the phone checklist).
