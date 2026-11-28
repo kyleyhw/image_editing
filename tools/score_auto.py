@@ -30,6 +30,7 @@ from photostyle.colour_diff import ciede2000, srgb_to_lab  # noqa: E402
 CHUNK = 128          # pairs per chunk: 128 x 3 x 128 x 96 doubles and their Lab copies stay under 1 GB
 SEED = 20261128      # bootstrap resampling, fixed so the intervals are the same on every run
 BOOT = 2000          # bootstrap resamples: the 2.5/97.5 percentiles are stable to about 1 % at this count
+TAU = 0.10           # portrait flag when people cover at least 10 % of the frame (27 % of the FiveK test photos)
 
 
 def chunk_scores(out: torch.Tensor, y: torch.Tensor) -> tuple[list[float], list[float], list[float]]:
@@ -46,15 +47,30 @@ def main() -> None:
     ap.add_argument("--pairs", type=Path, required=True)
     ap.add_argument("--models", type=Path, nargs="+", required=True)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--flag", type=float, default=None, help="portrait flag for conditioned models (1281 inputs): a constant")
+    ap.add_argument("--person", type=Path, default=None, help="or from tools/person_share.py output: flag = share >= --tau")
+    ap.add_argument("--tau", type=float, default=TAU)
     args = ap.parse_args()
     t0 = time.time()
     d = torch.load(args.pairs)
     x, y, f = d["x"], d["y"], d["f"]
     res: dict = {"pairs": str(args.pairs), "n": len(x)}
+    if args.person is not None:                # per photo, in the cached pairs' order (sorted file stems)
+        pj = json.loads(args.person.read_text())
+        if len(pj["order"]) != len(x):
+            raise SystemExit(f"{args.person}: {len(pj['order'])} photos, the pairs have {len(x)}")
+        fl = torch.tensor([float(pj["share"][k] >= args.tau) for k in pj["order"]])
+        res["flag"] = f"person share >= {args.tau}: {float(fl.mean()):.3f} of photos"
+    else:
+        fl = torch.full((len(x),), float(args.flag if args.flag is not None else 0.0))
+        res["flag"] = f"constant {args.flag}"
+    print(res["flag"], flush=True)
+    fc = torch.cat([f, fl[:, None].to(f.dtype)], 1)
     per: dict[str, dict[str, NDArray[np.float64]]] = {}
     for name, model in [("identity", None)] + [(str(m), A.SliderModel.load(m)) for m in args.models]:
         ps, de, dk = [], [], []
-        s = model.predict(f) if model is not None else torch.empty(0)
+        s = (model.predict(fc if int(model.head.mu.numel()) == f.shape[1] + 1 else f) if model is not None
+             else torch.empty(0))
         for i in range(0, len(x), CHUNK):
             xi, yi = x[i:i + CHUNK], y[i:i + CHUNK]
             with torch.no_grad():

@@ -56,11 +56,22 @@ def de00(a: torch.Tensor, b: torch.Tensor) -> float:
 
 
 def score(model: A.SliderModel, feats: torch.Tensor, xs: torch.Tensor, ys: torch.Tensor) -> dict[str, float]:
+    """Mean PSNR, CIEDE2000 and Oklab distance (x100) of the model's renders, in chunks of 64 pairs
+    (the whole 2,286-pair PPR10K test split at once, with its Lab copies, ran out of memory)."""
     s = model.predict(feats)
-    with torch.no_grad():
-        out = torch.cat([P.render(xs[i:i + 64], A.to_params(s[i:i + 64], model.names)) for i in range(0, len(xs), 64)])
-    return {"psnr": float(np.mean([A.psnr(o, y) for o, y in zip(out, ys)])), "de00": de00(out, ys),
-            "dok": float(A.oklab_distance(out, ys).mean() * 100)}
+    ps, de, dk = [], [], []
+    for i in range(0, len(xs), 64):
+        with torch.no_grad():
+            out = P.render(xs[i:i + 64], A.to_params(s[i:i + 64], model.names))
+        ps += [A.psnr(o, y) for o, y in zip(out, ys[i:i + 64])]
+        de.append(de00(out, ys[i:i + 64]) * len(out))
+        dk.append(float(A.oklab_distance(out, ys[i:i + 64]).mean()) * len(out))
+    return {"psnr": float(np.mean(ps)), "de00": sum(de) / len(xs), "dok": sum(dk) / len(xs) * 100}
+
+
+def flag(f: torch.Tensor, v: float) -> torch.Tensor:
+    """Descriptors with the dataset flag appended (the --condition input)."""
+    return torch.cat([f, torch.full((len(f), 1), v, dtype=f.dtype)], 1)
 
 
 def main() -> None:
@@ -81,6 +92,9 @@ def main() -> None:
     ap.add_argument("--extra-expert", default="a")
     ap.add_argument("--baseline", type=Path, default=None, help="an existing model to score on the extra test split too")
     ap.add_argument("--tag", default=None, help="model name (default auto_<expert> or style_<expert>)")
+    ap.add_argument("--condition", action="store_true",
+                    help="append a dataset flag to the descriptor (0 = the FiveK pairs, 1 = the --extra pairs), so one "
+                         "model keeps both retouchers' styles; the test splits are scored with their own flag")
     args = ap.parse_args()
     t0 = time.time()
     torch.set_num_threads(3)     # the FiveK download shares the CPU
@@ -124,15 +138,19 @@ def main() -> None:
             fs.append(A.descriptors([root / sp / "original" / (stems[i] + ".png") for i in keep], cache / f"desc_{sp}_{len(keep)}_{stems[keep[0]]}.pt"))
         return torch.cat(xs), torch.cat(ys), torch.cat(fs)
 
+    cond = (lambda f, v: flag(f, v)) if args.condition else (lambda f, v: f)   # noqa: E731
     xtr, ytr, ftr = load(train_f, "train")
+    ftr = cond(ftr, 0.0)
     if args.extra:                            # e.g. PPR10K portraits: more training pairs, scored on their own test split
         xe, ye, fe = load(split_files("train", args.extra_expert, None, args.extra), "train", args.extra_expert)
         print(f"extra training pairs from {args.extra}: {len(xe)}", flush=True)
-        xtr, ytr, ftr = torch.cat([xtr, xe]), torch.cat([ytr, ye]), torch.cat([ftr, fe])
+        xtr, ytr, ftr = torch.cat([xtr, xe]), torch.cat([ytr, ye]), torch.cat([ftr, cond(fe, 1.0)])
+        del xe, ye, fe
     xva, yva, fva = load(val_f, "validation")
+    fva = cond(fva, 0.0)
     print(f"loaded in {time.time() - t0:.0f} s; {xtr.shape[2]}x{xtr.shape[3]} px", flush=True)
 
-    report: dict = {"hidden": args.hidden, "dropout": args.dropout, "wd": args.wd, "expert": args.expert, "sliders": names, "edge": args.edge, "n_train": len(xtr), "n_val": len(xva),
+    report: dict = {"condition": args.condition, "hidden": args.hidden, "dropout": args.dropout, "wd": args.wd, "expert": args.expert, "sliders": names, "edge": args.edge, "n_train": len(xtr), "n_val": len(xva),
                     "identity_val": {"psnr": float(np.mean([A.psnr(x, y) for x, y in zip(xva, yva)])), "de00": de00(xva, yva)}}
     print("identity on validation", report["identity_val"], flush=True)
     best = None
@@ -147,17 +165,19 @@ def main() -> None:
             model.save(out)                       # keep the best so far (runs are long)
     assert best is not None
     lam, sc, model = best
+    del xtr, ytr, ftr                         # free the training pairs before the test splits are loaded
     report["chosen_lambda"] = lam
     report["val"] = sc
     if test_f:
         xte, yte, fte = load(test_f, "test")
+        fte = cond(fte, 0.0)
         report["identity_test"] = {"psnr": float(np.mean([A.psnr(x, y) for x, y in zip(xte, yte)])), "de00": de00(xte, yte)}
         report["test"] = score(model, fte, xte, yte)
         print("test", report["test"], "identity", report["identity_test"], flush=True)
     if args.extra:
         xe, ye, fe = load(split_files("test", args.extra_expert, None, args.extra), "test", args.extra_expert)
         report["identity_test_extra"] = {"psnr": float(np.mean([A.psnr(x, y) for x, y in zip(xe, ye)])), "de00": de00(xe, ye)}
-        report["test_extra"] = score(model, fe, xe, ye)
+        report["test_extra"] = score(model, cond(fe, 1.0), xe, ye)
         print("extra test", report["test_extra"], "identity", report["identity_test_extra"], flush=True)
         if args.baseline:                     # the model this one would replace, on the same extra test photos
             report["test_extra_baseline"] = score(A.SliderModel.load(args.baseline), fe, xe, ye)
