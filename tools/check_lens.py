@@ -67,6 +67,8 @@ def main() -> None:
             n0 = pg.evaluate("() => window.__studio.S.photos.length")
             pg.set_input_files("#upload", str(EX / rel))
             pg.wait_for_function(f"window.__studio.S.photos.length > {n0} && window.__studio.S.params !== null", timeout=120_000)
+            # the lens alone: no look, the "after" view (not the split comparison)
+            pg.evaluate("() => { window.__studio.setStyle(null); window.__studio.S.mode = 'after'; }")
             pg.wait_for_timeout(800)
             row = [canvas_png(pg)]
             pg.evaluate("() => window.__studio.estimateDepth()")
