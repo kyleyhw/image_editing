@@ -202,3 +202,71 @@ def test_lens_blur_keeps_focus_plane_sharp() -> None:
     far = float((y[..., :20] - x[..., :20]).abs().mean())
     near = float((y[..., -6:] - x[..., -6:]).abs().mean())
     assert far > 3 * near and near < 0.05
+
+
+def _lens(p: dict, W: int = 96, H: int = 48, depth: torch.Tensor | None = None) -> dict:
+    return P.lens_settings({**P.DEFAULTS, **p}, W, H, depth)
+
+
+def test_telephoto_blur_limits() -> None:
+    """The A7 blur formula: k = 1 is the thin lens c0 |u - u_f| / u_f; far behind the focus the blur
+    tends to k c0; just off the focus it does not depend on k (same depth of field)."""
+    x, y = torch.full((1,), 0.5), torch.full((1,), 0.5)
+    base = {"lens_amount": 100, "lens_focus": 0.5, "lens_range": 0}
+    L1, L4 = _lens(base), _lens({**base, "lens_tele": 60})          # k = 1 and k = 4
+    u = torch.tensor([0.0, 0.25, 0.49])
+    assert torch.allclose(P.coc(u, x, y, L1), L1["c0"] * (0.5 - u) / 0.5, atol=1e-5)
+    assert abs(float(P.coc(torch.zeros(1), x, y, L4)[0]) - 4 * L4["c0"]) < 1e-4
+    near1, near4 = float(P.coc(torch.tensor([0.49]), x, y, L1)[0]), float(P.coc(torch.tensor([0.49]), x, y, L4)[0])
+    assert abs(near4 / near1 - 1) < 0.07
+
+
+def test_lens_identities() -> None:
+    """Aperture 0, a flat depth map at the focus, and compression 0 change nothing."""
+    x = rand_img(48, 96)
+    d = torch.full((1, 48, 96), 0.7)
+    assert (P.render(x, {"lens_amount": 0, "lens_tele": 100}, depth=d) - P.render(x, {})).abs().max() < 1e-6
+    y = P.render(x, {"lens_amount": 100, "lens_focus": 0.7, "lens_tele": 100}, depth=d)
+    assert (y - P.render(x, {})).abs().max() * 255 < 0.5
+
+
+def test_tilt_plane_follows_the_scene() -> None:
+    """A ground-like depth ramp (near at the bottom): tilt +100 lays the focus plane along it (sharp
+    everywhere), tilt -100 tilts it against it (sharper only near the focus point)."""
+    x = rand_img(64, 64)
+    d = torch.linspace(0.1, 0.9, 64).view(1, 64, 1).expand(1, 64, 64).clone()
+    gx, gy = P.depth_plane(d)
+    assert abs(gx) < 1e-6 and abs(gy - 0.8 * 64 / 64) < 0.02
+    base = {"lens_amount": 100, "lens_focus": 0.5, "lens_range": 0, "lens_x": 0.5, "lens_y": 0.5}
+    err = lambda p: float((P.render(x, {**base, **p}, depth=d)[..., :12, :] - x[..., :12, :]).abs().mean())  # noqa: E731
+    assert err({"lens_tilt": 100}) < 0.01 < err({"lens_tilt": 0}) < err({"lens_tilt": -100})
+
+
+def test_band_mode_needs_no_depth() -> None:
+    """Band mode: sharp inside a horizontal band through the focus point, blurred far from it."""
+    x = rand_img(64, 96)
+    y = P.render(x, {"lens_amount": 100, "lens_mode": 1, "lens_width": 20, "lens_y": 0.5})
+    mid = float((y[..., 28:36, :] - x[..., 28:36, :]).abs().mean())
+    top = float((y[..., :6, :] - x[..., :6, :]).abs().mean())
+    assert mid < 1e-6 and top > 0.05
+
+
+def test_compression_enlarges_the_background() -> None:
+    """A far background stripe pattern behind a near block: compression 100 enlarges the background
+    about the centre by up to 1.3x and leaves the subject in place."""
+    H, W = 64, 128
+    xs = torch.arange(W, dtype=torch.float32)
+    bg = (0.5 + 0.4 * torch.sin(xs / 3)).view(1, 1, W).expand(3, H, W).clone()
+    img = bg.clone()
+    img[:, 24:40, 56:72] = 0.2
+    d = torch.zeros(1, H, W)
+    d[:, 24:40, 56:72] = 1.0
+    L = _lens({"lens_amount": 100, "lens_focus": 1.0, "lens_compress": 100}, W, H, d)
+    c = P.srgb_decode(img)[None]
+    cw, _ = P.lens_background(c, d[None], L)
+    row = P.srgb_encode(cw)[0, 0, 4]                       # a background row away from the subject
+    # the pattern at x maps to the source at 64 + (x - 64) / 1.3 (u = 0: full magnification)
+    src = 0.5 + 0.4 * torch.sin((W / 2 + (xs + 0.5 - W / 2) / 1.3 - 0.5) / 3)
+    assert float((row[8:-8] - src[8:-8]).abs().max()) < 0.03
+    out = P.lens(c, d[None], {**L, "c0": 0.0})
+    assert float((out[..., 26:38, 58:70] - c[..., 26:38, 58:70]).abs().max()) < 1e-6

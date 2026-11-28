@@ -153,8 +153,12 @@ SLIDERS: list[dict] = [
     _s("grain", "Amount", "effects", 0, 100), _s("grain_size", "Size", "effects", 0, 100, 25),
     _s("grain_roughness", "Roughness", "effects", 0, 100, 50),
     _s("halation", "Halation", "effects", 0, 100),
-    _s("lens_amount", "Blur amount", "lens", 0, 100), _s("lens_focus", "Focus depth", "lens", 0, 1, 0.5, 0.01),
-    _s("lens_range", "Focal range", "lens", 0, 100, 20),
+    _s("lens_amount", "Aperture", "lens", 0, 100), _s("lens_focus", "Focus depth", "lens", 0, 1, 0.5, 0.01),
+    _s("lens_range", "Focal range", "lens", 0, 100, 20), _s("lens_tele", "Telephoto", "lens", 0, 100),
+    _s("lens_compress", "Compression", "lens", 0, 100), _s("lens_tilt", "Tilt", "lens", -100, 100),
+    _s("lens_mode", "Band mode", "lens", 0, 1), _s("lens_angle", "Band angle", "lens", -90, 90),
+    _s("lens_width", "Band width", "lens", 0, 100, 20),
+    _s("lens_x", "Focus point x", "lens", 0, 1, 0.5, 0.001), _s("lens_y", "Focus point y", "lens", 0, 1, 0.5, 0.001),
 ]
 DEFAULTS: dict[str, float] = {s["name"]: s["default"] for s in SLIDERS}
 NAMES = [s["name"] for s in SLIDERS]
@@ -196,18 +200,46 @@ def wb_gains(temp: torch.Tensor, tint: torch.Tensor) -> torch.Tensor:
     return g / (g @ torch.as_tensor(LUMA, dtype=g.dtype)).unsqueeze(-1)
 
 
-# --------------------------------------------------------------------------- 2a lens blur (Phase 24)
-# Depth of field from a depth map (relative inverse depth in [0, 1], 1 = nearest; in the browser from
-# Depth Anything V2 Small). Circle of confusion, in pixels:
-#   CoC = R * clamp((|d - d_focus| - range) / 0.5, 0, 1),   R = 2 % of the long edge at amount 100,
-# so blur grows with distance in depth from the focus plane, beyond an in-focus range. The blur is a
-# disc gathered from LENS_TAPS points (a Vogel spiral, evenly covering the disc), averaged in linear
-# light so bright points bloom into bokeh discs. A sample counts if its own disc reaches the pixel;
-# a sample behind the pixel counts only within the pixel's own disc, so a blurred background does
-# not spill over a sharp foreground (scatter-as-gather with occlusion).
-LENS_TAPS = 48
-LENS_R = 0.02
-LENS_SPAN = 0.5
+# --------------------------------------------------------------------------- 2a lens blur (Phase 24, A7)
+# Depth of field from a depth map u (relative inverse depth in [0, 1], 0 = the far end, taken as
+# infinity; 1 = nearest; in the browser from Depth Anything V2 Small). A thin lens of focal length f
+# and f-number N, focused at distance s, blurs a point at distance d into a disc of diameter
+# (f / N) m |d - s| / d (m the magnification). Re-shot with a lens k times longer from k times
+# farther away (the subject framed the same, N fixed), in inverse depth, with u_f at the focus:
+#     c(u) = c0 k max(0, |u - u_f| - r u_f) / (u_f + (k - 1) u),
+# c0 the as-shot blur radius of a point at infinity ("Aperture"), k the "Telephoto" factor, r the
+# in-focus band ("Focal range"). The blur is unchanged near the focus and reaches k c0 far behind it
+# (derivation: tests/reports/a7_telephoto_proto.md). The unknown scale of u cancels.
+#   Tilt: a focus plane tilted in the scene is, in inverse depth, linear in image position, so the
+# focus becomes u_f(x, y) = u_f + T g . ((x, y) - (x0, y0)), with g the gradient of a plane fitted to
+# the depth map (the scene's own tilt, mostly the ground) and T in [-1, 1]: T = 1 lays the focus
+# plane along the scene (more in focus), T = -1 tilts it against the scene (a narrow sharp band, the
+# miniature look of a reverse-tilted lens).
+#   Band: the classic tilt-shift effect without depth: blur grows with distance from a straight band
+# through (x0, y0), c = c0 BAND_GAIN max(0, |d| - w), d in long-edge units.
+#   Compression: the same pull-back enlarges a background point by kx / (x + k - 1), x = u_f / u. The
+# subject (nearer than SUBJECT_U u_f) stays; the background, filled in under it (push-pull), is
+# warped and composited before the blur. Only up to 1.3x: the fill is invented.
+# The blur is a gather of LENS_TAPS samples on a golden-angle spiral, scaled to each pixel's
+# neighbourhood-maximum blur radius (so blurred foreground spills over sharp background), with
+# occlusion: a sample behind the pixel counts only within the pixel's own disc. Each colour sample is
+# read from a mip pyramid of the image at the level whose pixel matches the spacing between samples,
+# so large discs are smooth. Everything is in linear light, so bright points bloom into discs.
+LENS_TAPS = 48            # samples per pixel: enough to cover a disc evenly at the pyramid level used
+LENS_R = 0.02             # as-shot blur radius at infinity at Aperture 100, share of the long edge
+LENS_CAP = 0.12           # largest blur radius, share of the long edge: Telephoto 100 (k = 6) at Aperture 100
+LENS_TELE_K = 5.0         # Telephoto 100 -> k = 1 + 5 = 6 (a 6x longer lens from 6x farther)
+LENS_RANGE = 0.3          # Focal range 100 -> in focus within 0.3 u_f of the focus (as the old 0.3)
+LENS_U_MIN = 0.02         # the farthest focus: u = 0 is infinity, where the formula has no meaning
+LENS_FIT_MIN = 0.05       # the tilt plane is fitted to depths nearer than this (excludes sky and haze)
+BAND_GAIN = 8.0           # band mode: the blur reaches c0 at 1/8 of the long edge outside the band
+BAND_WIDTH = 0.25         # Band width 100 -> a sharp band 0.25 of the long edge either side
+COMP_MAX = 0.3            # Compression 100 -> 1.3x: beyond that the invented fill shows (A7 report)
+SUBJECT_U = 0.6           # compression: depths nearer than 0.6 u_f are the subject (their own 1.3x
+                          # enlargement would be at most 1.10, so they stay put)
+FILL_GROW = 0.015         # the subject is grown by 1.5 % of the long edge before the background is
+                          # filled under it, so its soft edge is not copied outward as a ghost
+WARP_ITERS = 6            # fixed-point steps of the inverse warp (converged to < 0.1 px in the prototype)
 
 
 def vogel(n: int = LENS_TAPS) -> torch.Tensor:
@@ -218,40 +250,176 @@ def vogel(n: int = LENS_TAPS) -> torch.Tensor:
     return torch.stack([r * torch.cos(a), r * torch.sin(a)], 1)
 
 
-def coc(depth: torch.Tensor, p: Params, rmax: float) -> torch.Tensor:
-    B = depth.shape[0]
-    f = _get(p, "lens_focus", B).to(depth).view(B, 1, 1, 1)
-    rng = _get(p, "lens_range", B).to(depth).view(B, 1, 1, 1) / 100 * 0.3
-    return rmax * ((((depth - f).abs() - rng) / LENS_SPAN).clamp(0, 1))
+def depth_plane(depth: torch.Tensor) -> tuple[float, float]:
+    """Gradient (du/dx, du/dy), per unit of image width and height, of the least-squares plane
+    u = a + gx (x - 1/2) + gy (y - 1/2) through the depth map's pixels nearer than LENS_FIT_MIN."""
+    d = depth.reshape(-1, depth.shape[-2], depth.shape[-1])[0].double()
+    h, w = d.shape
+    y, x = torch.meshgrid((torch.arange(h, dtype=torch.float64) + 0.5) / h - 0.5,
+                          (torch.arange(w, dtype=torch.float64) + 0.5) / w - 0.5, indexing="ij")
+    m = d > LENS_FIT_MIN
+    if int(m.sum()) < 3:
+        return 0.0, 0.0
+    A = torch.stack([torch.ones_like(x[m]), x[m], y[m]], 1)
+    sol = torch.linalg.lstsq(A, d[m].unsqueeze(1)).solution[:, 0]
+    return float(sol[1]), float(sol[2])
 
 
-def lens_blur(c: torch.Tensor, depth: torch.Tensor, p: Params, src_edge: int) -> torch.Tensor:
-    """Depth-of-field blur of linear colour c (B, 3, H, W) with depth (B, 1, H, W). The disc radius is
-    relative to the source photo's long edge ``src_edge`` (unchanged by cropping)."""
+def lens_settings(p: Params, W: int, H: int, depth: torch.Tensor | None) -> dict[str, float]:
+    """The lens sliders as numbers (blur radii in pixels of a W x H source)."""
+    g = lambda k: float(_get(p, k, 1)[0])            # noqa: E731
+    edge = max(W, H)
+    T = g("lens_tilt") / 100
+    gx, gy = depth_plane(depth) if (depth is not None and T != 0) else (0.0, 0.0)
+    th = math.radians(g("lens_angle"))
+    return {"c0": LENS_R * g("lens_amount") / 100 * edge, "cap": LENS_CAP * edge, "uf": max(LENS_U_MIN, g("lens_focus")),
+            "rng": g("lens_range") / 100 * LENS_RANGE, "k": 1 + LENS_TELE_K * g("lens_tele") / 100,
+            "gx": T * gx, "gy": T * gy, "x0": g("lens_x"), "y0": g("lens_y"), "band": float(g("lens_mode") > 0.5),
+            "nx": math.sin(th), "ny": math.cos(th), "hw": g("lens_width") / 100 * BAND_WIDTH,
+            "kc": 1 + COMP_MAX * g("lens_compress") / 100, "W": float(W), "H": float(H), "edge": float(edge)}
+
+
+def coc(u: torch.Tensor, x: torch.Tensor, y: torch.Tensor, L: Mapping[str, float]) -> torch.Tensor:
+    """Blur radius (pixels) at inverse depth u and source uv (x, y)."""
+    if L["band"]:
+        d = (L["nx"] * (x - L["x0"]) * L["W"] + L["ny"] * (y - L["y0"]) * L["H"]).abs() / L["edge"]
+        return torch.zeros_like(u) + (L["c0"] * BAND_GAIN * (d - L["hw"]).clamp_min(0)).clamp_max(L["cap"]).to(u)
+    uf = (L["uf"] + L["gx"] * (x - L["x0"]) + L["gy"] * (y - L["y0"])).clamp_min(LENS_U_MIN).to(u)
+    du = ((u - uf).abs() - L["rng"] * uf).clamp_min(0)
+    return (L["c0"] * L["k"] * du / (uf + (L["k"] - 1) * u)).clamp_max(L["cap"])
+
+
+def _uv(H: int, W: int, dev: torch.device) -> tuple[torch.Tensor, torch.Tensor]:
+    y, x = torch.meshgrid((torch.arange(H, dtype=torch.float32, device=dev) + 0.5) / H,
+                          (torch.arange(W, dtype=torch.float32, device=dev) + 0.5) / W, indexing="ij")
+    return x, y
+
+
+def _sample(t: torch.Tensor, x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+    """Bilinear read of t (B, C, h, w) at uv (x, y) (H, W), edges clamped (a GL texture read)."""
+    grid = torch.stack([x * 2 - 1, y * 2 - 1], -1).unsqueeze(0).expand(t.shape[0], -1, -1, -1).to(t)
+    return torch.nn.functional.grid_sample(t, grid, mode="bilinear", padding_mode="border", align_corners=False)
+
+
+def lens_levels(L: Mapping[str, float], H: int, W: int) -> int:
+    """Mip levels the gather reads: up to the one matching the widest sample spacing."""
+    top = int(math.log2(max(1.0, L["cap"] * math.sqrt(math.pi / LENS_TAPS)))) + 1
+    return max(1, min(top + 1, int(math.log2(max(1, min(H, W)))) + 1))
+
+
+def lens_tile(L: Mapping[str, float]) -> tuple[int, int]:
+    """(s, n): the blur-radius maximum is taken over s x s tiles (a power of two near cap / 8), then
+    over the (2n + 1)^2 tiles within reach of the largest disc."""
+    s = 2 ** int(math.log2(max(1.0, L["cap"] / 8)))
+    return s, math.ceil(L["cap"] / s)
+
+
+def lens_radius(cp: torch.Tensor, L: Mapping[str, float]) -> torch.Tensor:
+    """Gather radius per pixel: the largest blur radius within reach (tile max, then neighbour max)."""
+    H, W = cp.shape[-2:]
+    s, n = lens_tile(L)
+    t = cp
+    for _ in range(int(math.log2(s))):
+        t = torch.nn.functional.max_pool2d(t, 2, ceil_mode=True)
+    t = torch.nn.functional.max_pool2d(t, 2 * n + 1, stride=1, padding=n)
+    iy = torch.div(torch.arange(H, device=cp.device), s, rounding_mode="floor")
+    ix = torch.div(torch.arange(W, device=cp.device), s, rounding_mode="floor")
+    return t[:, :, iy][:, :, :, ix].clamp_min(0.5)
+
+
+def lens_blur(c: torch.Tensor, u: torch.Tensor, L: Mapping[str, float]) -> torch.Tensor:
+    """Depth of field of linear colour c (B, 3, H, W) with inverse depth u (B, 1, H, W), both in the
+    source frame; L from lens_settings."""
     B, _, H, W = c.shape
-    amt = float(_get(p, "lens_amount", 1)[0]) / 100
-    if amt <= 0:
+    x, y = _uv(H, W, c.device)
+    cp = coc(u, x, y, L)
+    if float(cp.max()) < 0.5:
         return c
-    rmax = LENS_R * amt * src_edge
-    cp = coc(depth, p, rmax)
-    yy, xx = torch.meshgrid(torch.arange(H, dtype=torch.float64) + 0.5, torch.arange(W, dtype=torch.float64) + 0.5, indexing="ij")
-    acc = c.clone()
-    wsum = torch.ones_like(cp)
+    R = lens_radius(cp, L)
+    spacing = R * math.sqrt(math.pi / LENS_TAPS)            # one sample per pi R^2 / LENS_TAPS of disc
+    pyr = [c]
+    for _ in range(lens_levels(L, H, W) - 1):
+        h, w = pyr[-1].shape[-2:]
+        pyr.append(torch.nn.functional.interpolate(pyr[-1], size=(max(1, h // 2), max(1, w // 2)), mode="bilinear", align_corners=False))
+    lod = torch.log2(spacing.clamp_min(1)).clamp(0, len(pyr) - 1)
+    depth_mode = not L["band"]
+    acc, wsum = c.clone(), torch.ones_like(cp)
     for o in vogel():
-        dx, dy = float(o[0]) * rmax, float(o[1]) * rmax
-        dist = math.hypot(dx, dy)
-        gx = ((xx + dx) / W * 2 - 1).float()
-        gy = ((yy + dy) / H * 2 - 1).float()
-        grid = torch.stack([gx, gy], -1).unsqueeze(0).expand(B, -1, -1, -1).to(c)
-        cs = torch.nn.functional.grid_sample(c, grid, mode="bilinear", padding_mode="border", align_corners=False)
-        ds = torch.nn.functional.grid_sample(depth, grid, mode="bilinear", padding_mode="border", align_corners=False)
-        rs = coc(ds, p, rmax)
-        behind = (ds < depth).to(c)                 # farther than the pixel (smaller inverse depth)
-        reach = behind * torch.minimum(rs, cp) + (1 - behind) * rs
-        w = (reach - dist + 0.5).clamp(0, 1)
-        acc = acc + w * cs
-        wsum = wsum + w
+        ox, oy = float(o[0]), float(o[1])
+        dist = math.hypot(ox, oy) * R
+        qx, qy = x + ox * R / W, y + oy * R / H              # (B, 1, H, W); the batch shares one geometry
+        cs = torch.zeros_like(c)
+        for lv, t in enumerate(pyr):
+            wl = (1 - (lod - lv).abs()).clamp_min(0)
+            if float(wl.max()) > 0:
+                cs = cs + wl * _sample(t, qx[0, 0], qy[0, 0])
+        us = _sample(u, qx[0, 0], qy[0, 0])
+        rs = coc(us, qx, qy, L)
+        if depth_mode:
+            behind = (us < u).to(c)                          # farther than this pixel
+            reach = behind * torch.minimum(rs, cp) + (1 - behind) * rs
+        else:                                                # no depth: nothing is in front, so no spill
+            reach = torch.minimum(rs, cp)
+        # the disc edge is softened over the sample spacing, but never wider than the disc itself, so
+        # a sharp pixel next to a large blur takes nothing from it; discs under half a pixel are points
+        w = ((reach - dist) / torch.minimum(spacing, reach).clamp_min(1) + 0.5).clamp(0, 1) * (reach >= 0.5).to(c)
+        acc, wsum = acc + w * cs, wsum + w
     return acc / wsum
+
+
+def _down2(x: torch.Tensor) -> torch.Tensor:
+    """Mean of 2 x 2 blocks, the last row/column repeated at odd sizes (GL: texelFetch, clamped)."""
+    h, w = x.shape[-2:]
+    x = torch.nn.functional.pad(x, (0, w % 2, 0, h % 2), mode="replicate")
+    return torch.nn.functional.avg_pool2d(x, 2)
+
+
+def push_pull(x: torch.Tensor, w: torch.Tensor) -> torch.Tensor:
+    """x filled where the weight w (0 or 1) is 0, by a premultiplied pyramid: averaged down to 2 px,
+    then each level composited over the upsampled coarser one."""
+    xs, ws = [x * w], [w]
+    while min(xs[-1].shape[-2:]) > 2:
+        xs.append(_down2(xs[-1]))
+        ws.append(_down2(ws[-1]))
+    cur = xs[-1] / ws[-1].clamp_min(1e-6)
+    for xl, wl in zip(reversed(xs[:-1]), reversed(ws[:-1])):
+        up = torch.nn.functional.interpolate(cur, size=xl.shape[-2:], mode="bilinear", align_corners=False)
+        cur = xl + (1 - wl) * up
+    return cur
+
+
+def lens_front(u: torch.Tensor, L: Mapping[str, float]) -> torch.Tensor:
+    """Compression's subject layer: 1 nearer than SUBJECT_U u_f, 0 beyond (SUBJECT_U - 0.1) u_f."""
+    return ((u - L["uf"] * (SUBJECT_U - 0.1)) / (0.1 * L["uf"])).clamp(0, 1)
+
+
+def lens_magnification(u: torch.Tensor, L: Mapping[str, float]) -> torch.Tensor:
+    x = L["uf"] / u.clamp_min(1e-4)
+    return L["kc"] * x / (x + L["kc"] - 1)
+
+
+def lens_background(c: torch.Tensor, u: torch.Tensor, L: Mapping[str, float]) -> tuple[torch.Tensor, torch.Tensor]:
+    """The background layer enlarged about the image centre (colour, inverse depth): filled under
+    the grown subject, then warped by the inverse of p -> c + (p - c) M(u(p))."""
+    H, W = c.shape[-2:]
+    g = max(1, round(FILL_GROW * max(H, W)))
+    keep = 1 - torch.nn.functional.max_pool2d((lens_front(u, L) > 0).to(c), 2 * g + 1, stride=1, padding=g)
+    cb, ub = push_pull(c, keep), push_pull(u, keep)
+    x, y = _uv(H, W, c.device)
+    M = lens_magnification(ub, L)[0, 0]
+    for _ in range(WARP_ITERS):
+        M = lens_magnification(_sample(ub, 0.5 + (x - 0.5) / M, 0.5 + (y - 0.5) / M), L)[0, 0]
+    px, py = 0.5 + (x - 0.5) / M, 0.5 + (y - 0.5) / M
+    return _sample(cb, px, py), _sample(ub, px, py)
+
+
+def lens(c: torch.Tensor, u: torch.Tensor, L: Mapping[str, float]) -> torch.Tensor:
+    """Compression (depth mode, when on), then the blur."""
+    if not L["band"] and L["kc"] > 1:
+        cw, uw = lens_background(c, u, L)
+        f = lens_front(u, L)
+        c, u = f * c + (1 - f) * cw, f * u + (1 - f) * uw
+    return lens_blur(c, u, L)
 
 
 # --------------------------------------------------------------------------- 3 tone
@@ -911,23 +1079,33 @@ def render(img: torch.Tensor, params: Params | None = None, legacy: Any = None, 
     looks, until Phase 21 replaces them). ``output`` is "srgb" or "p3" (Display P3: same transfer
     curve, wider primaries). ``px_scale`` is this image's long edge over the full-resolution long
     edge (pixel-sized detail and grain keep their size in previews). ``depth`` (B, 1, H, W) or
-    (1, H, W) in the source frame enables lens blur."""
+    (1, H, W), relative inverse depth in the source frame, enables the depth lens blur (the band
+    mode needs none)."""
     p = dict(params or {})
     single = img.dim() == 3
     x = img.unsqueeze(0) if single else img
     if legacy is not None:
         x = legacy(x)
     src_hw = (x.shape[2], x.shape[3])
-    x = apply_geometry(x, p.get("crop"))
     B = x.shape[0]
-    c = _mat(SRGB_TO_W, srgb_decode(x.clamp(0, 1)))
-    c = c * wb_gains(_get(p, "temp", B), _get(p, "tint", B)).to(c).view(B, 3, 1, 1)
-    c = c * (2 ** _get(p, "exposure", B).to(c)).view(B, 1, 1, 1)
-    if depth is not None and float(_get(p, "lens_amount", 1)[0]) > 0:
-        d = depth if depth.dim() == 4 else depth.unsqueeze(0)
-        d = torch.nn.functional.interpolate(d.float(), size=src_hw, mode="bilinear", align_corners=False)
-        d = apply_geometry(d.expand(B, 1, -1, -1).repeat(1, 3, 1, 1), p.get("crop"))[:, :1] if p.get("crop") else d.expand(B, 1, -1, -1)
-        c = lens_blur(c, d.to(c), p, max(src_hw))
+    band = float(_get(p, "lens_mode", 1)[0]) > 0.5
+    if float(_get(p, "lens_amount", 1)[0]) > 0 and (depth is not None or band):
+        # lens blur in the source frame (as the browser's lens texture), then the geometry on linear colour
+        c = _mat(SRGB_TO_W, srgb_decode(x.clamp(0, 1)))
+        c = c * wb_gains(_get(p, "temp", B), _get(p, "tint", B)).to(c).view(B, 3, 1, 1)
+        c = c * (2 ** _get(p, "exposure", B).to(c)).view(B, 1, 1, 1)
+        if depth is not None:
+            d0 = depth if depth.dim() == 4 else depth.unsqueeze(0)
+            u = torch.nn.functional.interpolate(d0.float(), size=src_hw, mode="bilinear", align_corners=False).expand(B, 1, -1, -1).to(c)
+        else:
+            d0, u = None, torch.zeros_like(c[:, :1])
+        c = lens(c, u, lens_settings(p, src_hw[1], src_hw[0], d0))
+        c = apply_geometry(c, p.get("crop"))
+    else:
+        x = apply_geometry(x, p.get("crop"))
+        c = _mat(SRGB_TO_W, srgb_decode(x.clamp(0, 1)))
+        c = c * wb_gains(_get(p, "temp", B), _get(p, "tint", B)).to(c).view(B, 3, 1, 1)
+        c = c * (2 ** _get(p, "exposure", B).to(c)).view(B, 1, 1, 1)
     maps = mask_maps(p["masks"], src_hw, p.get("crop"), c) if p.get("masks") else None
     for mk, mm in zip(p.get("masks") or [], maps or []):
         sl = mk.get("sliders") or {}
@@ -979,7 +1157,9 @@ def spec() -> dict:
               "grade_c": GRADE_C, "grade_l": GRADE_L, "bw_mix": BW_MIX, "vig_stops": VIG_STOPS},
         "masks": {"max": MAX_MASKS, "local": LOCAL_SLIDERS},
         "geometry": {"perspective_k": PERSPECTIVE_K, "distortion_k": DISTORTION_K},
-        "lens": {"taps": vogel().tolist(), "r": LENS_R, "span": LENS_SPAN},
+        "lens": {"taps": vogel().tolist(), "r": LENS_R, "cap": LENS_CAP, "tele_k": LENS_TELE_K, "range": LENS_RANGE,
+                 "u_min": LENS_U_MIN, "fit_min": LENS_FIT_MIN, "band_gain": BAND_GAIN, "band_width": BAND_WIDTH,
+                 "comp_max": COMP_MAX, "subject_u": SUBJECT_U, "fill_grow": FILL_GROW, "warp_iters": WARP_ITERS},
         "detail": {"sigma_px": SIGMA_PX, "sigma_mid": SIGMA_MID, "sigma_big": SIGMA_BIG, "clarity": CLARITY_K,
                    "texture": TEXTURE_K, "sharpen": SHARPEN_K, "sharpen_tau": SHARPEN_TAU, "nr_sigma": NR_SIGMA,
                    "dehaze_w": DEHAZE_W, "dehaze_t0": DEHAZE_T0, "dehaze_veil": DEHAZE_VEIL, "veil_max": VEIL_MAX, "halation_thr": HALATION_THR,
