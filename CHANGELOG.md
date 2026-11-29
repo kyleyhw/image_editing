@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.1 (2026-11-29)
+
+**Phone navigation** (owner's report from an iPhone: no easy way back after opening a sample)
+- A photos button (top left on phones) and the *Irodori* name return to the start screen without
+  reloading; the start screen lists *Your photos* to reopen or remove, so it is the phone's photo
+  switcher (the editor's Photos panel is hidden on small screens).
+- The phone top bar fits: *Export* was cut off at the right edge.
+- `tools/check_phone_nav.py` checks the flow in iPhone 14 Pro emulation.
+
 ## 0.4.0 (2026-11-29)
 
 **Auto-correct with portraits** ([docs/data.md](docs/data.md#auto-correct))

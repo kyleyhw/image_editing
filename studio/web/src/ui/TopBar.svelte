@@ -1,5 +1,5 @@
 <script>
-  import { S, undo, redo, exportCurrent } from "../lib/studio.svelte.js";
+  import { S, undo, redo, exportCurrent, goHome } from "../lib/studio.svelte.js";
   import { I } from "../lib/icons.js";
   let { exportFmt = $bindable("jpg"), exportOpts = {}, onCreate, onBatch, onExportSettings } = $props();
   const REPO = "https://github.com/kyleyhw/image_editing";
@@ -7,7 +7,8 @@
 </script>
 
 <header class="topbar">
-  <a class="brand" href="./">Irodori<span class="brand-jp" lang="ja">彩り</span></a>
+  {#if S.id}<button class="icon-btn home-btn" title="All photos" aria-label="All photos" onclick={goHome}>{@html I.image}</button>{/if}
+  <a class="brand" href="./" onclick={(e) => { if (S.id) { e.preventDefault(); goHome(); } }}>Irodori<span class="brand-jp" lang="ja">彩り</span></a>
   {#if S.id}
     <nav class="crumbs" aria-label="Location"><span class="muted">Photos</span><span class="sep">/</span><span class="crumb-file">{name}</span></nav>
   {/if}

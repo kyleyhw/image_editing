@@ -31,6 +31,7 @@ choose RAW 48 MP in the Camera app) for steps 10, 15 and 16.
 | 18 | Open **Lens**, tap **Estimate depth**, then **Telephoto portrait**, and drag Telephoto | The background blurs more as Telephoto rises; note whether dragging feels smooth |
 | 19 | Tap **Miniature**, then **Pick focus on the photo** and tap a point on the ground | A band along the ground stays sharp; nearer and farther parts blur |
 | 20 | With Telephoto portrait and Compression 100, export the 48 MP photo as **JPEG** at full size | The export completes (lens exports use 1024 px tiles); note the time, and whether the browser reloads the page (out of memory) |
+| 21 | Open a sample photo, then tap the photos button at the top left | The start screen opens, with the photo under *Your photos*; tap it to return to it, or open another sample |
 
 If a step fails, note:
 

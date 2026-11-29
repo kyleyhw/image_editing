@@ -64,7 +64,7 @@ export function initGL(canvas) {
   view.main = makeGL(canvas);
   view.thumbCanvas = document.createElement("canvas");
   view.thumb = makeGL(view.thumbCanvas);
-  /** @type {any} */ (window).__studio = { S, effective, exportParams, setSlider, setStyle, setAuto, setAutoPortrait, exportCurrent, addLearnedMask, estimateDepth, focusAt, lensPreset, commit, render, get main() { return view.main; } };   // automated tests
+  /** @type {any} */ (window).__studio = { S, effective, exportParams, setSlider, setStyle, setAuto, setAutoPortrait, goHome, selectPhoto, exportCurrent, addLearnedMask, estimateDepth, focusAt, lensPreset, commit, render, get main() { return view.main; } };   // automated tests
 }
 
 export async function boot() {
@@ -234,6 +234,15 @@ export async function selectPhoto(id) {
   S.undo = []; S.redo = []; S.last = snap();
   S.imgVersion++;
   predictAll(id);
+}
+
+/** Back to the start screen (samples, your photos, open another). The photos and their edits stay;
+ * the current one is saved first. On a phone this is the way to switch photos. */
+export function goHome() {
+  if (!S.id) return;
+  remember();
+  S.id = null; S.tool = null; S.peek = null; S.zoom = 0; S.pan = [0, 0];
+  view.img = null; view.sceneImg = null; view.tween = null; view.shown = null; view.depth = null;
 }
 
 /** Params for every style on this photo (style list previews and hover-peek). */
