@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-11-29)
+
+**Auto-correct with portraits** ([docs/data.md](docs/data.md#auto-correct))
+- PPR10K (11,161 portraits retouched by three experts) downloaded; Auto-correct is retrained on FiveK
+  expert C and PPR10K expert A together, with a portrait flag as an extra input.
+- A *Portrait* switch next to Auto-correct (per photo) selects the portrait retoucher's style:
+  23.3 dB against 20.9 dB for the previous model on 2,286 test portraits. Off, the model is 0.16 dB
+  below the previous one on FiveK. Auto-correct stays off by default.
 
 **Lens (plan amendment A7)** ([docs/pipeline.md](docs/pipeline.md#2a-lens-depth-of-field-telephoto-tilt-and-compression),
 reports `tests/reports/a7_telephoto_proto.md`, `a7_lens.md`)

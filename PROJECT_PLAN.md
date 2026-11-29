@@ -2085,7 +2085,7 @@ baseline scores.
 17. [completed] (correction sliders; the colour and curve configurations hit the time limit) Oracle study: the error floor of the slider class against
     expert C, with and without the residual table; choice of the correction
     slider subset.
-18. [completed] (FiveK expert C shipped; FiveK + PPR10K expert A trained 28 November: +2.37 dB on PPR10K portraits but −0.27 dB on FiveK, so not shipped under the agreed rule; owner to decide) Base correction model on FiveK expert C and PPR10K, with the
+18. [completed] (0.4.0: conditioned joint model on FiveK expert C and PPR10K expert A, with a Portrait switch set by the user; +2.37 dB on PPR10K portraits, −0.16 dB on FiveK; shipped by the owner's decision of 29 November, "ok 3") Base correction model on FiveK expert C and PPR10K, with the
     synthetic augmentation; benchmark and rating results.
 19. [completed] Tutorial looks migrated to constant slider vectors; examples
     re-rendered; fidelity to the recipe is exact by construction and is

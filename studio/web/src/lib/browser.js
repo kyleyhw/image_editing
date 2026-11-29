@@ -262,9 +262,13 @@ export const browser = {
     return { data: prob, width: W, height: H };
   },
   /** A slider model's prediction for a photo: {slider: value} (the base correction is "auto_c"). */
-  async sliders(id, model = "auto_c") {
+  /** Slider predictions of a model for a photo. A conditioned model (one input more than the 1280-D
+   * descriptor: Auto-correct "auto_cp") takes ``flags`` appended, e.g. [1] for a portrait. */
+  async sliders(id, model = "auto_c", flags = []) {
     const m = models[model]; if (!m) return null;
-    const { theta } = head({ head: m.head, ood: null }, await features(photos.get(id)), false);
+    const f = await features(photos.get(id)), extra = m.head.mu.length - f.length;
+    const x = extra > 0 ? Float32Array.from([...f, ...Array.from({ length: extra }, (_, i) => flags[i] ?? 0)]) : f;
+    const { theta } = head({ head: m.head, ood: null }, x, false);
     const out = {};
     m.names.forEach((n, i) => { const v = theta[i] * m.units[i]; if (Math.abs(v) > 1e-3) out[n] = v; });
     return out;

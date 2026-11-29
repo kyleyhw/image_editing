@@ -1,5 +1,5 @@
 <script>
-  import { S, commit, resetAll, rememberEdit, personalise, pretty, setStyle, resetGroup, copySettings, pasteSettings, syncAll, savePreset, applyPreset, deletePreset, setAuto, LENS_KEYS } from "../lib/studio.svelte.js";
+  import { S, commit, resetAll, rememberEdit, personalise, pretty, setStyle, resetGroup, copySettings, pasteSettings, syncAll, savePreset, applyPreset, deletePreset, setAuto, setAutoPortrait, LENS_KEYS } from "../lib/studio.svelte.js";
   import HistoryPanel from "../panels/HistoryPanel.svelte";
   import { describe, effectiveFrom } from "../lib/render.js";
   import { SLIDERS } from "../lib/pipeline.js";
@@ -55,8 +55,14 @@
     </select>
     {#if card?.description}<p class="desc">{card.description}</p>{/if}
     {#if S.caps.auto}
-      <label class="toggle auto-toggle" title="A per-photo correction of white balance, exposure and tone, learned from a professional's edits of 5,000 photos (MIT-Adobe FiveK, expert C). The look is applied on top.">
-        <input type="checkbox" checked={S.autoOn} onchange={(e) => setAuto(e.currentTarget.checked)} /> Auto-correct first</label>
+      <div class="row-between">
+        <label class="toggle auto-toggle" title="A per-photo correction of white balance, exposure and tone, learned from professionals' edits (MIT-Adobe FiveK expert C; PPR10K expert A for portraits). The look is applied on top.">
+          <input type="checkbox" checked={S.autoOn} onchange={(e) => setAuto(e.currentTarget.checked)} /> Auto-correct first</label>
+        {#if S.autoOn}
+          <label class="toggle small" title="Correct as a portrait retoucher would (trained on 8,875 retouched portraits, PPR10K)">
+            <input type="checkbox" checked={S.autoPortrait} onchange={(e) => setAutoPortrait(e.currentTarget.checked)} /> Portrait</label>
+        {/if}
+      </div>
       {#if S.autoOn && S.auto}
         <div class="changes" aria-label="Auto correction">
           {#each Object.entries(S.auto).filter(([, v]) => Math.abs(v) >= (Math.abs(v) < 5 ? 0.05 : 1)) as [k, v]}

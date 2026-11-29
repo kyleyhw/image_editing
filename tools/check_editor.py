@@ -97,6 +97,14 @@ def main() -> None:
                 pg.evaluate("() => window.__studio.setAuto(true)")
                 pg.wait_for_function("window.__studio.S.auto !== null", timeout=60_000)
                 res["auto_sliders"] = S("window.__studio.S.auto")
+                # the Portrait switch (conditioned model auto_cp): a different prediction, and back again
+                pg.evaluate("() => window.__studio.setAutoPortrait(true)")
+                pg.wait_for_timeout(1500)
+                res["auto_portrait_sliders"] = S("window.__studio.S.auto")
+                res["auto_portrait_differs"] = res["auto_portrait_sliders"] != res["auto_sliders"]
+                pg.evaluate("() => window.__studio.setAutoPortrait(false)")
+                pg.wait_for_timeout(1500)
+                res["auto_portrait_off_restores"] = S("window.__studio.S.auto") == res["auto_sliders"]
                 pg.evaluate("() => window.__studio.setAuto(false)")
                 pg.wait_for_timeout(300)
                 res["look_kind"] = S("window.__studio.S.params?.kind ?? 'head'")

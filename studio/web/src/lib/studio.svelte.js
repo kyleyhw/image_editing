@@ -49,7 +49,7 @@ export const S = $state({
   undo: [], redo: [], last: "",
   presets: [],               // the user's own presets (localStorage)
   auto: null,                // the base correction for this photo ({slider: value}) when on
-  autoOn: false,
+  autoOn: false, autoPortrait: false,
   depth: { loading: false, progress: 0, ready: false, show: false, error: "" },
   seg: { loading: false, progress: 0 },
   clipboard: null,           // copied settings
@@ -64,7 +64,7 @@ export function initGL(canvas) {
   view.main = makeGL(canvas);
   view.thumbCanvas = document.createElement("canvas");
   view.thumb = makeGL(view.thumbCanvas);
-  /** @type {any} */ (window).__studio = { S, effective, exportParams, setSlider, setStyle, setAuto, exportCurrent, addLearnedMask, estimateDepth, focusAt, lensPreset, commit, render, get main() { return view.main; } };   // automated tests
+  /** @type {any} */ (window).__studio = { S, effective, exportParams, setSlider, setStyle, setAuto, setAutoPortrait, exportCurrent, addLearnedMask, estimateDepth, focusAt, lensPreset, commit, render, get main() { return view.main; } };   // automated tests
 }
 
 export async function boot() {
@@ -169,11 +169,13 @@ export function neutralise(rgbDisplay) {
 }
 
 // ------------------------------------------------------------------ history
-const snap = () => JSON.stringify({ p: S.p, strength: S.strength, style: S.style, scene: S.scene, autoOn: S.autoOn });
+const snap = () => JSON.stringify({ p: S.p, strength: S.strength, style: S.style, scene: S.scene, autoOn: S.autoOn, autoPortrait: S.autoPortrait });
 export function commit() { const s = snap(); if (s === S.last) return; S.undo.push(S.last); S.redo = []; S.last = s; remember(); }
 async function restore(s) {
   const o = JSON.parse(s); S.p = o.p; S.strength = o.strength;
-  if ((o.autoOn ?? false) !== S.autoOn) { S.autoOn = !!o.autoOn; if (S.autoOn && !S.auto && S.id) loadAuto(S.id); }
+  const portrait = !!o.autoPortrait, reload = portrait !== S.autoPortrait;
+  S.autoPortrait = portrait;
+  if ((o.autoOn ?? false) !== S.autoOn || reload) { S.autoOn = !!o.autoOn; if (S.autoOn && (!S.auto || reload) && S.id) loadAuto(S.id); }
   if (o.style !== S.style) { S.style = o.style; await loadLook(); S.strength = o.strength; }
   const sceneChanged = JSON.stringify(o.scene) !== JSON.stringify(S.scene);
   S.scene = o.scene; if (sceneChanged) applyScene();
@@ -185,7 +187,7 @@ export function resetAll() { S.p = {}; S.strength = S.params?.strength ?? 1; com
 let saveTimer = 0;
 function remember() {
   if (!S.id) return;
-  const id = S.id, e = { p: $state.snapshot(S.p), style: S.style, strength: S.strength, snapshots: $state.snapshot(S.snapshots), autoOn: S.autoOn };
+  const id = S.id, e = { p: $state.snapshot(S.p), style: S.style, strength: S.strength, snapshots: $state.snapshot(S.snapshots), autoOn: S.autoOn, autoPortrait: S.autoPortrait };
   edits.set(id, e);
   if (S.caps.persist) { clearTimeout(saveTimer); saveTimer = setTimeout(() => store.saveEdit(id, e), 400); }
 }
@@ -227,6 +229,7 @@ export async function selectPhoto(id) {
   await loadLook();
   if (kept) S.strength = kept.strength;
   S.autoOn = kept?.autoOn ?? (S.caps.auto && autoDefault());
+  S.autoPortrait = !!kept?.autoPortrait;
   S.auto = null; if (S.autoOn) loadAuto(id);
   S.undo = []; S.redo = []; S.last = snap();
   S.imgVersion++;
@@ -533,15 +536,25 @@ const AUTO_KEY = "irodori.auto.v1";
 // Off unless the user turned it on: in the owner's blind test it was not preferred to the unedited photo
 // (tests/reports/phase20_rating.md). Photos saved with it on keep it.
 const autoDefault = () => { try { return localStorage.getItem(AUTO_KEY) === "1"; } catch { return false; } };
+// The model (auto_cp, plan task 18): trained on MIT-Adobe FiveK expert C and PPR10K expert A, with a
+// portrait flag as an extra input, set by the user (Portrait) rather than guessed: with the flag known
+// it keeps both retouchers' styles (tests/reports/phase21_models.md). Falls back to the FiveK-only auto_c.
 async function loadAuto(id) {
-  const a = await B.sliders?.(id, "auto_c");
-  if (S.id === id) { S.auto = a; }
+  const flag = S.autoPortrait ? 1 : 0;
+  const a = (await B.sliders?.(id, "auto_cp", [flag])) ?? (await B.sliders?.(id, "auto_c"));
+  if (S.id === id && (S.autoPortrait ? 1 : 0) === flag) { S.auto = a; }
 }
-/** Turn the per-photo correction (predicted from MIT-Adobe FiveK expert C) on or off. */
+/** Turn the per-photo correction on or off. */
 export async function setAuto(on) {
   S.autoOn = on;
   try { localStorage.setItem(AUTO_KEY, on ? "1" : "0"); } catch { /* storage unavailable */ }
   if (on && !S.auto && S.id) await loadAuto(S.id);
+  commit();
+}
+/** Tell Auto-correct the photo is a portrait (the portrait retoucher's style) or not. Per photo. */
+export async function setAutoPortrait(on) {
+  S.autoPortrait = on;
+  if (S.autoOn && S.id) await loadAuto(S.id);
   commit();
 }
 

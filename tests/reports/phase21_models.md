@@ -155,8 +155,10 @@ portraits. Paired differences against the current model, with 95 % bootstrap int
   with one particular retoucher. Under realistic routing the plain joint model is the better
   compromise on these two test sets. The conditioned model wins only where the flag is known, for
   example if the user says the photo is a portrait.
-- **Decision.** None shipped; the owner decides. The weights are kept locally
-  (`data/models/auto_cpj.pt`).
+- **Decision (29 November).** The owner chose the conditioned model with the flag set by the user:
+  a *Portrait* switch next to Auto-correct, off by default. It shipped in 0.4.0 as
+  `photostyle/models/auto_cp.pt`. The end-to-end test checks that the switch changes the prediction
+  and that turning it off restores it.
 
 ### Expert styles <a id="expert-styles"></a>
 

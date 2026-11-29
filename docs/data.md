@@ -11,9 +11,9 @@ reports.
 
 | Dataset | Content | Licence | Use |
 |---|---|---|---|
-| MIT-Adobe FiveK [[1]](#ref-fivek) | 5,000 photos, each edited by five retouchers (A–E) in Lightroom; split 3,500 / 500 / 1,000 (train / validation / test) | research use | Auto-correct (expert C); expert styles A–E; film fits (neutral photos) |
+| MIT-Adobe FiveK [[1]](#ref-fivek) | 5,000 photos, each edited by five retouchers (A–E) in Lightroom; split 3,500 / 500 / 1,000 (train / validation / test) | research use | Auto-correct (expert C, the non-portrait style); expert styles A–E; film fits (neutral photos) |
 | RawTherapee Film Simulation Collection [[2]](#ref-rt) | 294 film-stock colour tables (HaldCLUTs) | CC BY-SA 4.0 | Film stocks |
-| PPR10K [[3]](#ref-ppr) | 11,161 portraits, three retouchers | research use | not obtained: the host refuses downloads (quota) |
+| PPR10K [[3]](#ref-ppr) | 11,161 portraits, three retouchers (A–C); official split 8,875 / 2,286 | research use | Auto-correct's portrait style (expert A); 270 px proxies, read in place from the official Drive files (`tools/fetch_ppr10k.py`) |
 | raw.pixls.us | sample raw files | CC0 | raw-decoding tests only |
 
 The datasets stay under `data/` and are not committed; `data/manifests/` (committed) lists every
@@ -74,10 +74,25 @@ so the slider set is adequate; the shipped model reaches 22.4 dB, so prediction 
 ### Auto-correct
 
 Ten correction sliders (temperature, tint, exposure, contrast, highlights, shadows, whites,
-blacks, vibrance, saturation), trained on expert C, the expert most often used as the FiveK
-reference. Hidden width 64, dropout 0.3, weight decay $10^{-3}$, 12 epochs: a larger head (256)
-over-fitted (validation flat while training loss fell). On the 1,000 test photos it improves
-the unedited photos from 20.4 to 22.4 dB PSNR and from 9.95 to 7.92 mean ΔE00.
+blacks, vibrance, saturation). Hidden width 64, dropout 0.3, weight decay $10^{-3}$, 12 epochs: a
+larger head (256) over-fitted (validation flat while training loss fell).
+
+Since release 0.4.0 the model (`auto_cp`) is trained on FiveK expert C (3,499 pairs) and PPR10K
+expert A (8,875 portraits) together, with a **portrait flag** appended to the photo's descriptor
+(0 for FiveK, 1 for PPR10K). One network thus learns both retouchers' styles, and the flag chooses
+between them. The flag is the editor's *Portrait* switch, set by the user: a person detector was
+tried and mixed the styles up on FiveK photos with people in them (the
+[Phase 21 report](../tests/reports/phase21_models.md#ppr10k) has the comparison). On the test sets,
+each scored against its own retoucher:
+
+| Test set | Unedited | 0.3.0 model (FiveK only) | 0.4.0 model, flag as the set |
+|---|---|---|---|
+| FiveK (1,000), Portrait off | 20.4 dB / ΔE00 9.95 | 22.4 dB / 7.92 | 22.2 dB / 8.05 |
+| PPR10K (2,286), Portrait on | 20.6 dB / ΔE00 9.74 | 20.9 dB / 8.70 | 23.3 dB / 6.85 |
+
+On portraits the earlier model hardly helped. With the switch on, the new one gains 2.7 dB over the
+unedited photo. With it off, it is 0.16 dB below the earlier model on FiveK (95 % interval 0.03–0.28).
+The owner accepted that trade. The FiveK-only model (`auto_c`) is kept as a fallback.
 
 ### Expert styles
 
