@@ -1,56 +1,98 @@
 [
  {
-  "file": "forest-path.jpg",
-  "thumb": "forest-path.thumb.jpg",
-  "title": "Fujifilm FinePix HS50EXR sample 6018",
+  "file": "old-town.jpg",
+  "thumb": "old-town.thumb.jpg",
+  "name": "Old town from above",
+  "look": "kodachrome",
+  "hint": "tilt-shift (Lens → Miniature)",
+  "title": "Hasselblad L1D-20c sample 3009",
   "creator": null,
   "license": "cc0",
   "landing_url": "https://raw.pixls.us/",
-  "attribution": "\"Fujifilm FinePix HS50EXR sample 6018\", CC0 1.0, via raw.pixls.us"
+  "attribution": "\"Hasselblad L1D-20c sample 3009\", CC0 1.0, via raw.pixls.us"
  },
  {
-  "file": "pier-dusk.jpg",
-  "thumb": "pier-dusk.thumb.jpg",
-  "title": "Olympus E-M1X sample 3041",
+  "file": "beach-cove.jpg",
+  "thumb": "beach-cove.thumb.jpg",
+  "name": "Beach cove",
+  "look": "velvia",
+  "hint": "tilt-shift (Lens → Miniature)",
+  "title": "Hasselblad L2D-20c sample 5140",
   "creator": null,
   "license": "cc0",
   "landing_url": "https://raw.pixls.us/",
-  "attribution": "\"Olympus E-M1X sample 3041\", CC0 1.0, via raw.pixls.us"
+  "attribution": "\"Hasselblad L2D-20c sample 5140\", CC0 1.0, via raw.pixls.us"
  },
  {
-  "file": "mountain-lake.jpg",
-  "thumb": "mountain-lake.thumb.jpg",
-  "title": "Canon EOS Rebel T4i sample 2203",
+  "file": "dog.jpg",
+  "thumb": "dog.thumb.jpg",
+  "name": "Dog in the shade",
+  "look": "portra_400",
+  "hint": "Lens → Telephoto portrait",
+  "title": "Sigma SIGMA dp2 Quattro sample 5540",
   "creator": null,
   "license": "cc0",
   "landing_url": "https://raw.pixls.us/",
-  "attribution": "\"Canon EOS Rebel T4i sample 2203\", CC0 1.0, via raw.pixls.us"
+  "attribution": "\"Sigma SIGMA dp2 Quattro sample 5540\", CC0 1.0, via raw.pixls.us"
  },
  {
-  "file": "valley.jpg",
-  "thumb": "valley.thumb.jpg",
-  "title": "Fujifilm X-A10 sample 3570",
+  "file": "graduate.jpg",
+  "thumb": "graduate.thumb.jpg",
+  "name": "Graduation portrait",
+  "look": "portra_400",
+  "hint": "Auto-correct → Portrait",
+  "title": "Canon EOS Kiss M sample 3332",
   "creator": null,
   "license": "cc0",
   "landing_url": "https://raw.pixls.us/",
-  "attribution": "\"Fujifilm X-A10 sample 3570\", CC0 1.0, via raw.pixls.us"
+  "attribution": "\"Canon EOS Kiss M sample 3332\", CC0 1.0, via raw.pixls.us"
  },
  {
-  "file": "waterfront.jpg",
-  "thumb": "waterfront.thumb.jpg",
-  "title": "Sony DSC-RX100M5A sample 2816",
+  "file": "fruit-bread.jpg",
+  "thumb": "fruit-bread.thumb.jpg",
+  "name": "Fruit and bread",
+  "look": "bright_food",
+  "hint": "Bright food, Moody food",
+  "title": "Canon EOS 5D Mark II sample 1593",
   "creator": null,
   "license": "cc0",
   "landing_url": "https://raw.pixls.us/",
-  "attribution": "\"Sony DSC-RX100M5A sample 2816\", CC0 1.0, via raw.pixls.us"
+  "attribution": "\"Canon EOS 5D Mark II sample 1593\", CC0 1.0, via raw.pixls.us"
  },
  {
-  "file": "night-skyline.jpg",
-  "thumb": "night-skyline.thumb.jpg",
-  "title": "Nikon D7000 sample 2578",
+  "file": "sunset-tree.jpg",
+  "thumb": "sunset-tree.thumb.jpg",
+  "name": "Tree at sunset",
+  "look": "golden_hour",
+  "hint": "Golden hour, Velvia",
+  "title": "Canon EOS-1D Mark III sample 2037",
   "creator": null,
   "license": "cc0",
   "landing_url": "https://raw.pixls.us/",
-  "attribution": "\"Nikon D7000 sample 2578\", CC0 1.0, via raw.pixls.us"
+  "attribution": "\"Canon EOS-1D Mark III sample 2037\", CC0 1.0, via raw.pixls.us"
+ },
+ {
+  "file": "venice.jpg",
+  "thumb": "venice.thumb.jpg",
+  "name": "Venice canal",
+  "look": "kodachrome",
+  "hint": "Kodachrome, Teal & orange",
+  "title": "Panasonic DMC-LF1 sample 1030",
+  "creator": null,
+  "license": "cc0",
+  "landing_url": "https://raw.pixls.us/",
+  "attribution": "\"Panasonic DMC-LF1 sample 1030\", CC0 1.0, via raw.pixls.us"
+ },
+ {
+  "file": "butterfly.jpg",
+  "thumb": "butterfly.thumb.jpg",
+  "name": "Asters and butterfly",
+  "look": "velvia",
+  "hint": "Velvia, lens blur",
+  "title": "Canon EOS 550D sample 1035",
+  "creator": null,
+  "license": "cc0",
+  "landing_url": "https://raw.pixls.us/",
+  "attribution": "\"Canon EOS 550D sample 1035\", CC0 1.0, via raw.pixls.us"
  }
 ]

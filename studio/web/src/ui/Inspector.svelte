@@ -96,10 +96,10 @@
   <Section title="Colour mixer" open={false} edited={edited(G.mixer)} onreset={() => resetGroup(G.mixer)}><MixerPanel /></Section>
   <Section title="Colour grading" open={false} edited={edited(G.grading)} onreset={() => resetGroup(G.grading)}><GradingPanel /></Section>
   <Section title="Detail" open={false} edited={edited(G.detail)} onreset={() => resetGroup(G.detail)}><DetailPanel /></Section>
+  <Section title="Lens blur & tilt-shift" open={false} edited={!!S.p.lens_amount} onreset={() => resetGroup(LENS_KEYS)}><LensPanel /></Section>
   <Section title="Black & white" open={false} edited={edited(G.bw)} onreset={() => resetGroup(G.bw)}><BWPanel /></Section>
   <Section title="Crop & straighten" open={false} edited={!!S.p.crop} onreset={() => resetGroup(["crop"])}><GeometryPanel /></Section>
   <Section title="Vignette" open={false} edited={edited(G.vig)} onreset={() => resetGroup(G.vig)}><VignettePanel /></Section>
-  <Section title="Lens" open={false} edited={!!S.p.lens_amount} onreset={() => resetGroup(LENS_KEYS)}><LensPanel /></Section>
   <Section title="Effects" open={false} edited={edited(G.fx)} onreset={() => resetGroup(G.fx)}><EffectsPanel /></Section>
   <Section title="Calibration" open={false} edited={edited(G.cal)} onreset={() => resetGroup(G.cal)}><CalibrationPanel /></Section>
   {#if S.caps.scene}<Section title="Scene" open={false}><ScenePanel /></Section>{/if}

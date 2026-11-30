@@ -29,18 +29,18 @@
   {/if}
   <div class="welcome-main panel">
     <div class="welcome-text">
-      <h1>Open a photo to start</h1>
-      <p>Pick a look and it is fitted to your photo: tone, colour and light are set from what is in the frame,
-        and every setting stays editable. Export a JPEG or a .cube LUT.</p>
-      {#if S.backend === "browser"}<p class="muted">Everything runs in this browser. Photos are not uploaded anywhere.</p>{/if}
+      <h1>A photo editor that fits looks to your photo</h1>
+      <p>Choose a look (film stocks, golden hour, moody portraits, night city) and its sliders are set for what is in
+        your frame. Every slider stays editable, from white balance and curves to masks for sky and people,
+        lens blur and tilt-shift. Opens camera raw files; exports JPEG, 16-bit PNG or TIFF, a Lightroom preset or a LUT.</p>
+      {#if S.backend === "browser"}<p class="muted">Everything runs in this browser; your photos are not uploaded anywhere.</p>{/if}
       <div class="cta">
         <label for="upload" class="btn primary">Choose a photo…</label>
         <span class="muted">or drop one here</span>
       </div>
-      {#if S.backend === "browser"}
+      {#if S.backend === "browser" && !S.model.ready}
         <div class="model">
           {#if S.model.error}<span>Couldn't load the model: {S.model.error}</span>
-          {:else if S.model.ready}<span class="ok">Model loaded</span>
           {:else}
             <span>Loading model{S.model.total ? ` · ${mb(S.model.loaded)} of ${mb(S.model.total)} MB` : "…"}</span>
             <span class="bar"><span style={`width:${S.model.total ? (100 * S.model.loaded) / S.model.total : 5}%`}></span></span>
@@ -53,12 +53,12 @@
 
   {#if samples.length}
     <div class="samples">
-      <div class="side-head"><span>Sample photos</span><span class="muted">public domain, via Openverse</span></div>
+      <div class="side-head"><span>Try a sample</span><span class="muted">unedited camera pictures, CC0, via raw.pixls.us</span></div>
       <div class="sample-grid">
         {#each samples as s}
-          <button class="sample" onclick={() => addSample(s)} disabled={S.busy} title={`${s.title} by ${s.creator || "unknown"}`}>
+          <button class="sample" onclick={() => addSample(s)} disabled={S.busy} title={s.attribution ?? s.title}>
             <img src={`${import.meta.env.BASE_URL}samples/${s.thumb}`} alt="" loading="lazy" />
-            <span>{s.title}</span>
+            <span>{s.name ?? s.title}</span>{#if s.hint}<small>Try: {s.hint}</small>{/if}
           </button>
         {/each}
       </div>

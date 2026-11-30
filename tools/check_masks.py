@@ -31,7 +31,7 @@ from tools.check_editor import CHROMIUM, serve  # noqa: E402
 EX = ROOT / "studio/web/public"
 # (photo, mask kind): sky on landscapes, cities and a night skyline; subject on portraits; and
 # photos without the class, which should give an (almost) empty mask
-CASES = [("samples/mountain-lake.jpg", "sky"), ("samples/valley.jpg", "sky"), ("samples/pier-dusk.jpg", "sky"),
+CASES = [("../../../tests/fixtures/samples/mountain-lake.jpg", "sky"), ("../../../tests/fixtures/samples/valley.jpg", "sky"), ("../../../tests/fixtures/samples/pier-dusk.jpg", "sky"),
          ("examples/teal_orange/before.jpg", "sky"), ("examples/winter/before.jpg", "sky"),
          ("examples/cyberpunk/before.jpg", "sky"), ("examples/moody_food/before.jpg", "sky"),
          ("examples/portra_400/before.jpg", "subject"), ("examples/bright_airy/before.jpg", "subject"),

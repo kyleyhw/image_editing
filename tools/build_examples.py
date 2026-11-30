@@ -176,9 +176,10 @@ def main() -> None:
             raise ValueError(f"sample {file} must be public domain or CC0, not {c['license']}")
         img.save(SAMPLES / f"{file}.jpg", quality=88)
         fit(img, THUMB_EDGE).save(SAMPLES / f"{file}.thumb.jpg", quality=85)
-        rows.append({"file": f"{file}.jpg", "thumb": f"{file}.thumb.jpg", "title": c["title"], "creator": c["creator"],
+        rows.append({"file": f"{file}.jpg", "thumb": f"{file}.thumb.jpg", "name": pick.get("name", c["title"]),
+                     "look": pick.get("look"), "hint": pick.get("hint"), "title": c["title"], "creator": c["creator"],
                      "license": c["license"], "landing_url": c["url"], "attribution": c["attribution"]})
-        lines.append(f"- `{file}.jpg`: {c['attribution']} ({c['url']})")
+        lines.append(f"- `{file}.jpg` ({pick.get('name', file)}): {c['attribution']} ({c['url']}). Why: {pick.get('why', '')}")
         print(f"sample {file}: {c['title']}", flush=True)
         time.sleep(1)
     (SAMPLES / "samples.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False))

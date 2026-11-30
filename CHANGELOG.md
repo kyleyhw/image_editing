@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.2 (2026-11-30)
+
+**Start screen**
+- Eight new sample photos, chosen by eye from about 1,700 unedited camera pictures (the camera's own
+  JPEGs in CC0 raw files, raw.pixls.us) and checked with the looks they suit: old town and beach cove
+  from above (tilt-shift), a dog and a graduation portrait (telephoto blur, Portrait), fruit and
+  bread, a sunset tree, Venice, asters with a butterfly. Each opens with its look applied, and its
+  card names the subject and what to try. The earlier six are kept as test fixtures.
+- New introduction listing what the editor does; the before/after showcase leads with its clearest
+  examples (Teal & orange first); "Model loaded" shows only while loading.
+- On phones: the introduction and *Choose a photo* first, then the samples, then the showcase.
+- The lens section is now *Lens blur & tilt-shift*, right after *Detail*.
+
 ## 0.4.1 (2026-11-29)
 
 **Phone navigation** (owner's report from an iPhone: no easy way back after opening a sample)

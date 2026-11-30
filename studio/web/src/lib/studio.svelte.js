@@ -208,9 +208,14 @@ export async function upload(files) {
     await loadPhotos(); if (res.length) await selectPhoto(res[0].id);
   } finally { S.busy = false; }
 }
+/** Open a try-it sample; it starts with the look chosen for it (samples.json "look"), so the first
+ * thing seen is an edit, which the user can change. */
 export async function addSample(s) {
   S.busy = true;
-  try { const res = await B.addSample(s); await loadPhotos(); if (res.length) await selectPhoto(res[0].id); }
+  try {
+    const res = await B.addSample(s); await loadPhotos();
+    if (res.length) { await selectPhoto(res[0].id); if (s.look && S.styles.some((st) => st.name === s.look)) await setStyle(s.look); }
+  }
   finally { S.busy = false; }
 }
 

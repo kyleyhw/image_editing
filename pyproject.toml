@@ -1,6 +1,6 @@
 [project]
 name = "image-editing"
-version = "0.4.1"
+version = "0.4.2"
 description = "Content-adaptive, editable photo styles: learn per-image parametric edits toward a target look from paired or unpaired examples."
 requires-python = ">=3.10"
 license = "MIT"

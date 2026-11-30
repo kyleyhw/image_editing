@@ -30,7 +30,7 @@ from tools.check_editor import CHROMIUM, serve  # noqa: E402
 
 EX = ROOT / "studio/web/public"
 # (photo, focus point as source uv): a portrait against trees and buildings, a path, a village
-PHOTOS = [("examples/portra_400/before.jpg", (0.53, 0.37)), ("samples/forest-path.jpg", (0.36, 0.75)),
+PHOTOS = [("examples/portra_400/before.jpg", (0.53, 0.37)), ("../../../tests/fixtures/samples/forest-path.jpg", (0.36, 0.75)),
           ("examples/winter/before.jpg", (0.63, 0.67))]
 SETTINGS = [("Telephoto portrait", "telephoto", {}), ("+ Compression 100", "telephoto", {"lens_compress": 100}),
             ("Miniature (tilt)", "miniature", {}), ("Miniature band", "band", {})]

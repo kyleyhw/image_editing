@@ -296,7 +296,7 @@ Apache-2.0. See `PROJECT_PLAN.md` A4.5 for the commercial-use checklist.
 
 The hosted Studio ships only packs trained on openly licensed photos
 (`studio/web/pages/models/styles.json`; attribution inside it), the torchvision
-ResNet-18 ImageNet weights, public-domain sample photos
+ResNet-18 ImageNet weights, CC0 sample photos
 (`studio/web/public/samples/ATTRIBUTION.md`) and the Geist / Instrument Serif fonts (OFL).
 
 ## References

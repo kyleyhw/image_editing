@@ -4,9 +4,16 @@
   import { S } from "../lib/studio.svelte.js";
   const base = import.meta.env.BASE_URL;
   let cur = $state(0), x = $state(50);
+  // One look per kind of photo, the clearest before/after of each (chosen by eye, 30 November), in
+  // this order; any other category falls back to its first look with an example.
+  const FEATURED = ["teal_orange", "portra_400", "golden_hour", "tokyo_night", "autumn", "moody_food", "blue_hour"];
   const items = $derived.by(() => {
     const seen = new Set(), out = [];
-    for (const st of S.styles) {
+    const ranked = [...S.styles].sort((a, b) => {
+      const ia = FEATURED.indexOf(a.name), ib = FEATURED.indexOf(b.name);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+    });
+    for (const st of ranked) {
       if (!st.example || seen.has(st.category)) continue;
       seen.add(st.category);
       out.push(st);

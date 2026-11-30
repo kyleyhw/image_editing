@@ -61,7 +61,7 @@ U_MIN = 0.02              # smallest focus inverse depth (focusing at "infinity"
 # (photo, focus point as (x, y) fractions of the frame): subjects with background depth behind them
 PHOTOS = [("examples/portra_400/before.jpg", (0.53, 0.37)), ("examples/tri_x/before.jpg", (0.28, 0.40)),
           ("examples/moody_portrait/before.jpg", (0.47, 0.42)), ("examples/moody_food/before.jpg", (0.55, 0.40)),
-          ("examples/velvia/before.jpg", (0.10, 0.55)), ("samples/forest-path.jpg", (0.36, 0.80)),
+          ("examples/velvia/before.jpg", (0.10, 0.55)), ("../../../tests/fixtures/samples/forest-path.jpg", (0.36, 0.80)),
           ("examples/winter/before.jpg", (0.63, 0.67))]
 SUBJECT_U = 0.6          # compression: depths nearer than this share of the focus inverse depth are the subject
 FILL_GROW = 0.015         # the subject is grown by this share of the long edge before the background is filled

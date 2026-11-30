@@ -34,6 +34,8 @@ def main() -> None:
         pg.locator("button.sample").nth(0).click()
         pg.wait_for_function("window.__studio.S.id !== null", timeout=120_000)
         pg.wait_for_timeout(2500)
+        pg.wait_for_function("window.__studio.S.style === 'kodachrome'", timeout=60_000)   # the sample's own look
+        res["sample_opens_with_its_look"] = True
         pg.screenshot(path=str(out / "a_editor.png"))
         bb = pg.locator("#btnExport").bounding_box()
         res["export_fully_visible"] = bb is not None and bb["x"] + bb["width"] <= WIDTH

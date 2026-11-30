@@ -26,7 +26,7 @@ sys.path.insert(0, str(ROOT))
 from photostyle import pipeline as P  # noqa: E402
 from photostyle import slider_looks as SL  # noqa: E402
 
-ROWS = [("Mountain lake", "studio/web/public/samples/mountain-lake.jpg"),
+ROWS = [("Mountain lake", "tests/fixtures/samples/mountain-lake.jpg"),
         ("Night street", "studio/web/public/examples/tokyo_night/before.jpg"),
         ("Portrait outdoors", "studio/web/public/examples/portra_400/before.jpg")]
 LOOKS = [("Portra 400", "portra_400"), ("Teal & Orange", "teal_orange"), ("Cyberpunk", "cyberpunk"), ("Tri-X B&W", "tri_x")]

@@ -86,23 +86,61 @@
   }
  },
  "samples": {
-  "forest-path": {
-   "raw": 6018
+  "old-town": {
+   "raw": 3009,
+   "name": "Old town from above",
+   "look": "kodachrome",
+   "hint": "tilt-shift (Lens → Miniature)",
+   "why": "red roofs seen from a tower: the classic tilt-shift subject; Kodachrome deepens the sky and warms the roofs"
   },
-  "pier-dusk": {
-   "raw": 3041
+  "beach-cove": {
+   "raw": 5140,
+   "name": "Beach cove",
+   "look": "velvia",
+   "hint": "tilt-shift (Lens → Miniature)",
+   "why": "an aerial view of a cove, flat and with dark corners as shot; Velvia clears the water"
   },
-  "mountain-lake": {
-   "raw": 2203
+  "dog": {
+   "raw": 5540,
+   "name": "Dog in the shade",
+   "look": "portra_400",
+   "hint": "Lens → Telephoto portrait",
+   "why": "a natural pet portrait against foliage and pavement, ideal for the telephoto blur"
   },
-  "valley": {
-   "raw": 3570
+  "graduate": {
+   "raw": 3332,
+   "name": "Graduation portrait",
+   "look": "portra_400",
+   "hint": "Auto-correct → Portrait",
+   "why": "a daylight portrait outdoors with a busy background"
   },
-  "waterfront": {
-   "raw": 2816
+  "fruit-bread": {
+   "raw": 1593,
+   "name": "Fruit and bread",
+   "look": "bright_food",
+   "hint": "Bright food, Moody food",
+   "why": "a still life under warm indoor light; Bright food tames the yellow cast"
   },
-  "night-skyline": {
-   "raw": 2578
+  "sunset-tree": {
+   "raw": 2037,
+   "name": "Tree at sunset",
+   "look": "golden_hour",
+   "hint": "Golden hour, Velvia",
+   "why": "a silhouette against an orange sky"
+  },
+  "venice": {
+   "raw": 1030,
+   "name": "Venice canal",
+   "look": "kodachrome",
+   "hint": "Kodachrome, Teal & orange",
+   "why": "a canal of boats and palazzi in afternoon light, a little washed out as shot"
+  },
+  "butterfly": {
+   "raw": 1035,
+   "name": "Asters and butterfly",
+   "look": "velvia",
+   "hint": "Velvia, lens blur",
+   "why": "pink flowers and a red admiral against a soft green background"
   }
  }
 }
