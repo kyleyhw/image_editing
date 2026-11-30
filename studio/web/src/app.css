@@ -379,3 +379,13 @@ input.text { flex: 1; min-width: 0; height: 26px; padding: 0 8px; border-radius:
   .sample small { white-space: normal; }
   .cta .muted { display: none; }
 }
+
+/* ---- curve axes ---- */
+.curve-plot { display: grid; grid-template-columns: auto 6px minmax(0, 1fr); grid-template-rows: auto 6px auto; column-gap: 4px; row-gap: 3px; }
+.ax-y { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; font-size: 10.5px; color: var(--faint);
+  font-variant-numeric: tabular-nums; padding: 1px 0; }
+.ax-y .ax-title { writing-mode: vertical-rl; transform: rotate(180deg); letter-spacing: .02em; color: var(--muted); }
+.ax-x { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.ax-x .ax-title { color: var(--muted); letter-spacing: .02em; }
+.strip-y { border-radius: 2px; background: linear-gradient(to top, #000, var(--c)); }
+.strip-x { border-radius: 2px; background: linear-gradient(to right, #000, var(--c)); }

@@ -78,6 +78,16 @@
   {/each}
   {#if S.p.curves?.[S.ch]}<button class="link-btn push" onclick={resetChannel}>Reset</button>{/if}
 </div>
-<canvas id="curves" bind:this={cv} aria-label="Curve editor: click to add a point, drag to move, double-click to remove"
-        onpointerdown={down} onpointermove={move} onpointerup={up} ondblclick={dbl}></canvas>
+<!-- axes: input tone (the photo before the curve) across, output tone up, both 0 (black) to 255 (white)
+     in display levels; the strips show the tones (for R, G, B: black to that channel) -->
+<div class="curve-plot" style={`--c:${colour(S.ch) === "#e6e6ea" ? "#ffffff" : colour(S.ch)}`}>
+  <div class="ax-y" aria-hidden="true"><span>255</span><span class="ax-title">Output</span><span>0</span></div>
+  <div class="strip-y" aria-hidden="true"></div>
+  <canvas id="curves" bind:this={cv} aria-label="Curve editor: input tone across, output tone up; click to add a point, drag to move, double-click to remove"
+          onpointerdown={down} onpointermove={move} onpointerup={up} ondblclick={dbl}></canvas>
+  <div></div><div></div>
+  <div class="strip-x" aria-hidden="true"></div>
+  <div></div><div></div>
+  <div class="ax-x" aria-hidden="true"><span>0</span><span class="ax-title">Input</span><span>255</span></div>
+</div>
 <p class="hint">Click to add a point, drag to move it, double-click or drag it off the side to remove it.</p>

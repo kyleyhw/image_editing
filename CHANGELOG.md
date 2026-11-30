@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.3 (2026-11-30)
+
+- Curves: axis labels (*Input* across, *Output* up, both 0–255) and tone strips along both axes
+  (black to white, or black to the channel's colour for R, G and B).
+
 ## 0.4.2 (2026-11-30)
 
 **Start screen**
